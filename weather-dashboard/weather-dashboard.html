@@ -394,12 +394,16 @@ function openLocationDetail(){
   },50);
 }
 async function lookupZip(zip){
-  const r=await fetch(`https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(zip)}&country=US&format=json&limit=1`);
-  const results=await r.json();
-  if(!results.length)throw new Error('ZIP code not found');
-  const lat=parseFloat(results[0].lat).toFixed(4),lon=parseFloat(results[0].lon).toFixed(4);
-  let city=`Location (${lat}, ${lon})`;
-  try{const rg=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`);const g=await rg.json();city=(g.address.city||g.address.town||g.address.village||'Location')+` (${zip})`}catch(e){}
+  // Zippopotam.us is a free, keyless, purpose-built US ZIP lookup — far more reliable than
+  // Nominatim's postalcode search, whose US ZIP coverage is sparse and can silently match the
+  // wrong nearby place (that's why 90210 came back as "Los Angeles" instead of Beverly Hills).
+  const r=await fetch(`https://api.zippopotam.us/us/${encodeURIComponent(zip)}`);
+  if(!r.ok)throw new Error('ZIP code not found');
+  const data=await r.json();
+  const place=data.places&&data.places[0];
+  if(!place)throw new Error('ZIP code not found');
+  const lat=parseFloat(place.latitude).toFixed(4),lon=parseFloat(place.longitude).toFixed(4);
+  const city=`${place['place name']}, ${place['state abbreviation']} (${zip})`;
   return{lat,lon,city};
 }
 async function submitZipChange(){
@@ -418,8 +422,20 @@ async function changeLocation(lat,lon,cityLabel){
   localStorage.removeItem(HIST_CACHE_KEY); // historical archive is location-specific — old cache would be wrong here
   document.getElementById('locationDisplay').textContent=cityLabel;
   closeModal();
-  cachedSources=[];cachedCon=null;cachedHist=null;cachedAqi=null;cachedAqiForecast=null;
-  await fetchAllWeather(); // full reload is correct here — every data point on the page is location-dependent
+  // In-place update, same pattern as everything else — never blank/rebuild the whole page.
+  clearErrors();
+  const ok=await fetchForecastData();
+  if(!ok){showError('No data for that location — check your API keys or try a different ZIP.');return}
+  await fetchHistData(); // force a fresh fetch (cache was just cleared above — old location's data would be wrong)
+  cachedAqiForecast=null; // stale AQI-forecast cache was for the old coordinates
+  if(document.getElementById('metricsGrid')){
+    renderMetrics();renderPrecipChart();renderWindChart();renderTempChart();renderOutlook();renderDailyCharts();renderExtendedSection();
+    renderHist(cachedHist);
+    if(radarMap){radarMap.setView([lat,lon],9,{animate:true});if(radarMarker){radarMarker.setLatLng([lat,lon]).setPopupContent(cityLabel)}if(radarCircle)radarCircle.setLatLng([lat,lon])}
+    log('ok','Dashboard',`Location changed to ${cityLabel} — updated in place`);
+  }else{
+    render(cachedSources,cachedCon,cachedAqi,cachedHist); // only if the skeleton somehow isn't built yet
+  }
 }
 
 // --- AIR QUALITY & UV DETAIL ---
@@ -732,11 +748,12 @@ function consensus(sources){
 }
 
 // --- RADAR ---
+let radarMarker=null,radarCircle=null;
 function initRadar(){
   radarMap=L.map('radarMap',{zoomControl:true,scrollWheelZoom:false}).setView([userLat,userLon],9);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'OpenStreetMap, CartoDB',maxZoom:18}).addTo(radarMap);
-  L.circle([userLat,userLon],{radius:80467,color:'rgba(96,165,250,0.4)',fillColor:'rgba(96,165,250,0.08)',fillOpacity:0.3,weight:1}).addTo(radarMap);
-  L.marker([userLat,userLon]).addTo(radarMap).bindPopup(document.getElementById('locationDisplay').textContent);
+  radarCircle=L.circle([userLat,userLon],{radius:80467,color:'rgba(96,165,250,0.4)',fillColor:'rgba(96,165,250,0.08)',fillOpacity:0.3,weight:1}).addTo(radarMap);
+  radarMarker=L.marker([userLat,userLon]).addTo(radarMap).bindPopup(document.getElementById('locationDisplay').textContent);
   setRadarLayer('precipitation_new');
 }
 function resetRadar(){if(radarMap)radarMap.setView([userLat,userLon],9,{animate:true})}
@@ -1039,7 +1056,7 @@ function renderMetrics(){
     <div class="metric-card metric-card-clickable" style="${cardBg(windLvl)}" onclick="openWindDetail()"><div class="metric-label">Wind</div><div class="metric-value ${windLvl}">${c.wind} mph</div><div class="metric-sub">${windDir(c.windDir)} · Gusts ${c.windGust} mph</div></div>
     <div class="metric-card metric-card-clickable" onclick="openHumidityDetail()"><div class="metric-label">Humidity</div><div class="metric-value">${c.humidity}%</div></div>
     ${aqiInf?`<div class="metric-card metric-card-clickable" style="${aqiVal>150?cardBg('danger'):aqiVal>100?cardBg('warning'):cardBg('good')}" onclick="openAqiDetail(${aqiVal})"><div class="metric-label">Air quality</div><div class="metric-value" style="color:${aqiInf.c}">${aqiVal}</div><div class="metric-sub">${aqiInf.l}</div><div class="aqi-bar"><div class="aqi-marker" style="left:${Math.min(aqiVal/3,100)}%"></div></div><div class="aqi-labels"><span>Good</span><span>Moderate</span><span>Unhealthy</span><span>Hazardous</span></div></div>`:''}
-    <div class="metric-card metric-card-clickable" style="${sa==='active'?cardBg('danger'):sa==='possible'?cardBg('warning'):cardBg('good')}" onclick="openLocationDetail()"><div class="metric-label">Santa Ana</div><div class="metric-value" style="font-size:14px"><span class="sa-status ${sa==='active'?'sa-active':sa==='possible'?'sa-possible':'sa-none'}">${sa==='active'?'Active':sa==='possible'?'Possible':'None'}</span></div></div>
+    <div class="metric-card metric-card-clickable" style="${sa==='active'?cardBg('danger'):sa==='possible'?cardBg('warning'):cardBg('good')}" onclick="openLocationDetail()"><div class="metric-label">Santa Ana winds</div><div class="metric-value" style="font-size:14px"><span class="sa-status ${sa==='active'?'sa-active':sa==='possible'?'sa-possible':'sa-none'}">${sa==='active'?'Active':sa==='possible'?'Possible':'None'}</span></div><div class="metric-sub">📍 Tap for map &amp; location</div></div>
     <div class="metric-card metric-card-clickable" onclick="toggleSettings()"><div class="metric-label">Sources</div><div class="metric-value">${cachedSources.length}</div><div class="metric-sub">${cachedSources.map(s=>s.source).join(', ')}</div></div>`;
   renderTodayTips(c,cachedCon.daily[0],sa,th);
   renderAnomalies(c,cachedCon.daily[0],cachedHist);
