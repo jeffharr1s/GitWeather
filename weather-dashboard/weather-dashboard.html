@@ -1023,35 +1023,69 @@ function renderTodayTips(c,today,sa,th){
 // dedicated feed (NOAA SPC) this app doesn't have — Orange County's tornado climatology is also
 // near-zero, so it wouldn't be a useful addition here.
 function dayOfYear(d){return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5)}
+// Classifies value against a historical distribution (same-time-of-year window across N years).
+// Uses percentile rank + z-score, not just absolute record-breaking — an all-time record is rare;
+// "one of the top 10% for this time of year" or "way off the seasonal average" is what actually
+// shows up regularly and matches what people mean by "unusual for today."
+function classifyAnomaly(value,arr){
+  if(arr.length<8)return null;
+  const mean=arr.reduce((a,b)=>a+b,0)/arr.length;
+  const std=Math.sqrt(arr.reduce((a,b)=>a+(b-mean)**2,0)/arr.length)||0.0001;
+  const max=Math.max(...arr),min=Math.min(...arr);
+  const rankLE=arr.filter(v=>v<=value).length/arr.length,z=(value-mean)/std;
+  const base={mean,max,min,z};
+  if(value>=max)return{...base,tier:'record',dir:'high'};
+  if(value<=min)return{...base,tier:'record',dir:'low'};
+  if(rankLE>=0.92)return{...base,tier:'notable',dir:'high',pct:Math.round((1-rankLE)*100)};
+  if(rankLE<=0.08)return{...base,tier:'notable',dir:'low',pct:Math.round(rankLE*100)};
+  if(z>=1.25)return{...base,tier:'unusual',dir:'high'};
+  if(z<=-1.25)return{...base,tier:'unusual',dir:'low'};
+  return null;
+}
+function anomalyMsg(value,cls,{unit,hotWord,coldWord,years}){
+  if(!cls)return null;
+  const round=v=>Math.round(v);
+  if(cls.tier==='record')return cls.dir==='high'
+    ? `${value}${unit} would be the ${hotWord} for this time of year in the last ${years} years (previous high ~${round(cls.max)}${unit}).`
+    : `${value}${unit} would be the ${coldWord} for this time of year in the last ${years} years (previous low ~${round(cls.min)}${unit}).`;
+  if(cls.tier==='notable')return cls.dir==='high'
+    ? `${value}${unit} is one of the ${hotWord}s for this time of year in the last ${years} years — top ~${cls.pct}% (typical is ~${round(cls.mean)}${unit}).`
+    : `${value}${unit} is one of the ${coldWord}s for this time of year in the last ${years} years — bottom ~${cls.pct}% (typical is ~${round(cls.mean)}${unit}).`;
+  return cls.dir==='high'
+    ? `${value}${unit} is well above typical for this time of year (normally ~${round(cls.mean)}${unit}) — a notably warm day.`
+    : `${value}${unit} is well below typical for this time of year (normally ~${round(cls.mean)}${unit}) — a notably cool day, unusual since this stretch tends to run warm.`;
+}
 function renderAnomalies(c,today,hist){
   const el=document.getElementById('anomalies');if(!el)return;
   if(!hist||!hist.archive||!hist.archive.daily||!hist.archive.daily.time){el.style.display='none';return}
-  const ad=hist.archive.daily,now=new Date(),nowDoy=dayOfYear(now),WINDOW=3;
-  const highs=[],rainTotals=[],rainDayCount={n:0},winds=[];
+  const ad=hist.archive.daily,now=new Date(),nowDoy=dayOfYear(now),WINDOW=5;
+  const highs=[],rainTotals=[],rainDayCount={n:0},winds=[],yearsSeen=new Set();
   (ad.time||[]).forEach((t,i)=>{
     const dt=new Date(t+'T12:00:00'),doy=dayOfYear(dt),diff=Math.min(Math.abs(doy-nowDoy),365-Math.abs(doy-nowDoy));
     if(diff>WINDOW)return;
+    yearsSeen.add(dt.getFullYear());
     if(ad.temperature_2m_max[i]!=null)highs.push(ad.temperature_2m_max[i]);
     const p=ad.precipitation_sum[i]||0;rainTotals.push(p);if(p>0.01)rainDayCount.n++;
     if(ad.wind_speed_10m_max&&ad.wind_speed_10m_max[i]!=null)winds.push(ad.wind_speed_10m_max[i]);
   });
+  const years=yearsSeen.size||10;
   const items=[];
   const hi=today?today.tempMax:c.temp;
-  if(highs.length>=5){
-    const histMax=Math.max(...highs),histMin=Math.min(...highs);
-    if(hi>histMax)items.push({icon:'🌡️',text:`${hi}°F would be the hottest for this time of year in the last 10 years (previous high ~${Math.round(histMax)}°F).`});
-    else if(hi<histMin)items.push({icon:'🥶',text:`${hi}°F would be the coldest for this time of year in the last 10 years (previous low ~${Math.round(histMin)}°F).`});
-  }
+  const tempCls=classifyAnomaly(hi,highs);
+  const tempMsg=anomalyMsg(hi,tempCls,{unit:'°F',hotWord:'hottest',coldWord:'coldest',years});
+  if(tempMsg)items.push({icon:tempCls.dir==='high'?'🔥':'🥶',text:tempMsg});
   const rain=today?today.precip:c.precip;
-  if(rainTotals.length>=5){
+  if(rainTotals.length>=8){
     const rainFreqPct=Math.round(rainDayCount.n/rainTotals.length*100);
-    if(rain>=40&&rainFreqPct<=15)items.push({icon:'🌧️',text:`Rain today would be unusual for this time of year — only ~${rainFreqPct}% of similar dates saw rain over the last 10 years.`});
+    if(rain>=30&&rainFreqPct<=20)items.push({icon:'🌧️',text:`Rain today would be unusual for this time of year — only ~${rainFreqPct}% of similar dates saw rain over the last ${years} years.`});
   }
   const wind=Math.max(c.wind,c.windGust,today?today.wind:0);
-  if(winds.length>=5){
-    const histMaxWind=Math.max(...winds);
-    if(wind>histMaxWind)items.push({icon:'💨',text:`${wind} mph would be the windiest day for this time of year in the last 10 years (previous high ~${Math.round(histMaxWind)} mph).`});
+  const windCls=classifyAnomaly(wind,winds);
+  if(windCls&&windCls.dir==='high'){ // only flag unusually windy, not unusually calm — calm isn't notable
+    const windMsg=anomalyMsg(wind,windCls,{unit:' mph',hotWord:'windiest',coldWord:'calmest',years});
+    if(windMsg)items.push({icon:'💨',text:windMsg});
   }
+  log('info','Dashboard',`Anomaly check: high ${hi}°F (${tempCls?tempCls.tier+'/'+tempCls.dir:'normal'}), wind ${wind}mph (${windCls?windCls.tier+'/'+windCls.dir:'normal'}), vs ${highs.length} historical days across ${years} years`);
   if(!items.length){el.style.display='none';return}
   el.style.display='block';
   el.innerHTML=`<h2 style="font-size:14px;font-weight:400;opacity:0.75;margin-bottom:10px">⚡ Anomalies</h2><div style="display:flex;flex-direction:column;gap:8px">${items.map(t=>`<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="font-size:18px;flex-shrink:0">${t.icon}</span>${t.text}</div>`).join('')}</div>`;
