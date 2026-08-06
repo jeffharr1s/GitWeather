@@ -967,10 +967,14 @@ const HIST_CACHE_KEY='wk_hist_cache',HIST_CACHE_MAX_AGE_MS=12*60*60*1000;
 function loadHistCache(){
   try{const raw=localStorage.getItem(HIST_CACHE_KEY);if(!raw)return null;
     const parsed=JSON.parse(raw);if(!parsed||Date.now()-parsed.ts>HIST_CACHE_MAX_AGE_MS)return null;
+    // Tie the cache to coordinates, not just time — if location changed by ANY path (ZIP change,
+    // geolocation re-firing, manual localStorage edit), a time-only check would still happily
+    // serve the wrong city's historical data since it never checks where it was fetched for.
+    if(String(parsed.lat)!==String(userLat)||String(parsed.lon)!==String(userLon))return null;
     return parsed;
   }catch(e){return null}
 }
-function saveHistCache(){try{localStorage.setItem(HIST_CACHE_KEY,JSON.stringify({hist:cachedHist,ts:Date.now()}))}catch(e){}}
+function saveHistCache(){try{localStorage.setItem(HIST_CACHE_KEY,JSON.stringify({hist:cachedHist,ts:Date.now(),lat:userLat,lon:userLon}))}catch(e){}}
 // Loads historical data ONLY at first page load: uses the localStorage cache if it's fresh (<12hr),
 // otherwise fetches once. Never called again after that — auto-refresh and settings-save never touch
 // historical, only fetchHistData() (forced) via the Historical section's own Refresh button does.
