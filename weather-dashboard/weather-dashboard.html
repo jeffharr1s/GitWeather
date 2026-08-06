@@ -584,6 +584,19 @@ function renderAutoSections(){
   renderMetrics();renderPrecipChart();renderWindChart();renderTempChart();renderOutlook();renderDailyCharts();renderExtendedSection();
   // renderMetrics() already calls renderAnomalies()/renderTodayTips()/syncTipsAnomaliesLayout() internally.
 }
+// Multiple providers can land on the same interval (e.g. all set to "every 5 min") and tick within
+// the same second — without this, that means 2-3 back-to-back full re-render passes in a row, each
+// visibly redrawing every chart. Debounce collapses near-simultaneous ticks into one render.
+let autoRenderDebounceTimer=null,pendingRadarRefresh=false;
+function scheduleAutoRender(refreshRadar){
+  if(refreshRadar)pendingRadarRefresh=true;
+  if(autoRenderDebounceTimer)clearTimeout(autoRenderDebounceTimer);
+  autoRenderDebounceTimer=setTimeout(()=>{
+    renderAutoSections();
+    if(pendingRadarRefresh&&radarMap)refreshRadarTiles();
+    pendingRadarRefresh=false;autoRenderDebounceTimer=null;
+  },400);
+}
 async function autoRefreshSource(providerKey){
   const meta=AUTO_REFRESH_META[providerKey],keys=getKeys();
   if(meta.requiresKey&&!keys[providerKey])return;
@@ -604,8 +617,7 @@ async function autoRefreshSource(providerKey){
     forecastTime=ts();
     delete apiCooldown[meta.name];
     log('ok',meta.name,'Auto-refreshed');
-    renderAutoSections();
-    if(providerKey==='owm'&&radarMap)refreshRadarTiles();
+    scheduleAutoRender(providerKey==='owm');
   }catch(e){
     const st=extractHttpStatus(e.message);showError(meta.name+': '+e.message);setCooldown(meta.name,st||500);
     log('err',meta.name,'Auto-refresh failed',e.message);
