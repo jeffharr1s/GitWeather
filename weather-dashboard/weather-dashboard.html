@@ -129,6 +129,9 @@ h1{font-size:24px;font-weight:300;letter-spacing:-0.5px}
 .day-modal-nav:disabled{opacity:0.2;cursor:default}
 .day-modal-nav:disabled:hover{background:rgba(255,255,255,0.1)}
 .metric-card-clickable{cursor:pointer;transition:all 0.15s}
+.metric-map-thumb{position:relative;margin-top:8px;border-radius:8px;overflow:hidden;height:56px;background:rgba(0,0,0,0.3)}
+.metric-map-thumb img{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(0.85) saturate(1.1)}
+.metric-map-pin{position:absolute;top:50%;left:50%;transform:translate(-50%,-90%);font-size:16px;text-shadow:0 1px 4px rgba(0,0,0,0.9)}
 .metric-card-clickable:hover{background:rgba(255,255,255,0.1);transform:translateY(-2px)}
 .ar-estimate{font-size:11px;opacity:0.7;flex-basis:100%;margin:-4px 0 2px 152px}
 .ar-cap{font-size:11px;opacity:0.5;margin:0 0 10px 152px}
@@ -1034,6 +1037,11 @@ function refreshRadarTiles(){
 }
 
 // --- MODULAR RENDERERS (each section updates independently) ---
+// Single-tile static map thumbnail (no Leaflet instance, just an <img>) — safe to rebuild every
+// renderMetrics() call since it's a plain image, not a stateful map object.
+function lonToTileX(lon,z){return Math.floor((lon+180)/360*Math.pow(2,z))}
+function latToTileY(lat,z){const r=lat*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*Math.pow(2,z))}
+function mapThumbUrl(lat,lon,zoom){const z=zoom||9;return`https://a.basemaps.cartocdn.com/dark_all/${z}/${lonToTileX(parseFloat(lon),z)}/${latToTileY(parseFloat(lat),z)}.png`}
 function renderMetrics(){
   const c=cachedCon.current,th=getThresholds(),sa=detectSantaAna(c.wind,c.windDir,c.humidity,c.windGust);
   setWeatherScene(c.condition,c.wind);
@@ -1056,7 +1064,7 @@ function renderMetrics(){
     <div class="metric-card metric-card-clickable" style="${cardBg(windLvl)}" onclick="openWindDetail()"><div class="metric-label">Wind</div><div class="metric-value ${windLvl}">${c.wind} mph</div><div class="metric-sub">${windDir(c.windDir)} · Gusts ${c.windGust} mph</div></div>
     <div class="metric-card metric-card-clickable" onclick="openHumidityDetail()"><div class="metric-label">Humidity</div><div class="metric-value">${c.humidity}%</div></div>
     ${aqiInf?`<div class="metric-card metric-card-clickable" style="${aqiVal>150?cardBg('danger'):aqiVal>100?cardBg('warning'):cardBg('good')}" onclick="openAqiDetail(${aqiVal})"><div class="metric-label">Air quality</div><div class="metric-value" style="color:${aqiInf.c}">${aqiVal}</div><div class="metric-sub">${aqiInf.l}</div><div class="aqi-bar"><div class="aqi-marker" style="left:${Math.min(aqiVal/3,100)}%"></div></div><div class="aqi-labels"><span>Good</span><span>Moderate</span><span>Unhealthy</span><span>Hazardous</span></div></div>`:''}
-    <div class="metric-card metric-card-clickable" style="${sa==='active'?cardBg('danger'):sa==='possible'?cardBg('warning'):cardBg('good')}" onclick="openLocationDetail()"><div class="metric-label">Santa Ana winds</div><div class="metric-value" style="font-size:14px"><span class="sa-status ${sa==='active'?'sa-active':sa==='possible'?'sa-possible':'sa-none'}">${sa==='active'?'Active':sa==='possible'?'Possible':'None'}</span></div><div class="metric-sub">📍 Tap for map &amp; location</div></div>
+    <div class="metric-card metric-card-clickable" style="${sa==='active'?cardBg('danger'):sa==='possible'?cardBg('warning'):cardBg('good')}" onclick="openLocationDetail()"><div class="metric-label">Santa Ana winds</div><div class="metric-value" style="font-size:14px"><span class="sa-status ${sa==='active'?'sa-active':sa==='possible'?'sa-possible':'sa-none'}">${sa==='active'?'Active':sa==='possible'?'Possible':'None'}</span></div><div class="metric-map-thumb"><img src="${mapThumbUrl(userLat,userLon)}" alt="Map of ${document.getElementById('locationDisplay').textContent}" loading="lazy"><span class="metric-map-pin">📍</span></div></div>
     <div class="metric-card metric-card-clickable" onclick="toggleSettings()"><div class="metric-label">Sources</div><div class="metric-value">${cachedSources.length}</div><div class="metric-sub">${cachedSources.map(s=>s.source).join(', ')}</div></div>`;
   renderTodayTips(c,cachedCon.daily[0],sa,th);
   renderAnomalies(c,cachedCon.daily[0],cachedHist);
