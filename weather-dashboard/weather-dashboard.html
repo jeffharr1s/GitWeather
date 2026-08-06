@@ -12,12 +12,12 @@
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:'Inter',-apple-system,sans-serif;color:#fff;min-height:100vh;overflow-x:hidden}
 .weather-bg{position:fixed;top:0;left:0;width:100%;height:100%;z-index:-1;transition:background 2s ease}
-.weather-bg.sunny{background:linear-gradient(135deg,#1e90ff 0%,#87ceeb 40%,#ffd700 100%)}
-.weather-bg.cloudy{background:linear-gradient(135deg,#4a5568 0%,#718096 50%,#a0aec0 100%)}
-.weather-bg.rainy{background:linear-gradient(135deg,#1a202c 0%,#2d3748 40%,#4a5568 100%)}
-.weather-bg.night{background:linear-gradient(135deg,#0f0c29 0%,#1a1a3e 50%,#24243e 100%)}
-.weather-bg.windy{background:linear-gradient(135deg,#2c3e50 0%,#4ca1af 50%,#c4e0e5 100%)}
-.weather-bg.snow{background:linear-gradient(135deg,#e0e5ec 0%,#bdc3c7 50%,#95a5a6 100%)}
+.weather-bg.sunny{background:linear-gradient(135deg,#0b2f52 0%,#1c5f8a 45%,#c98a2e 100%)}
+.weather-bg.cloudy{background:linear-gradient(135deg,#1c212b 0%,#333c4a 50%,#4c5768 100%)}
+.weather-bg.rainy{background:linear-gradient(135deg,#0a0e16 0%,#161d29 40%,#263447 100%)}
+.weather-bg.night{background:linear-gradient(135deg,#040309 0%,#0d0c22 50%,#171531 100%)}
+.weather-bg.windy{background:linear-gradient(135deg,#101c24 0%,#1d4750 50%,#337079 100%)}
+.weather-bg.snow{background:linear-gradient(135deg,#232936 0%,#3a4256 50%,#525f78 100%)}
 .rain-container,.cloud-container,.wind-container,.snow-container,.sun-container{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none;overflow:hidden;display:none}
 .rain-container.active,.cloud-container.active,.wind-container.active,.snow-container.active,.sun-container.active{display:block}
 .sun-container{top:-60px;right:-60px;width:auto;height:auto}
@@ -106,6 +106,32 @@ h1{font-size:24px;font-weight:300;letter-spacing:-0.5px}
 .status{font-size:11px;padding:3px 8px;border-radius:4px}
 .status-active{background:rgba(105,219,124,0.2);color:#69db7c}
 .status-inactive{background:rgba(255,107,107,0.2);color:#ff6b6b}
+.get-key-link{font-size:11px;padding:3px 8px;border-radius:4px;background:rgba(96,165,250,0.2);color:#60a5fa;text-decoration:none;white-space:nowrap;border:1px solid rgba(96,165,250,0.3)}
+.get-key-link:hover{background:rgba(96,165,250,0.35)}
+.ar-select{padding:8px 12px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.15);border-radius:8px;font-size:13px;color:#fff;font-family:inherit}
+.ar-select option{background:#1a2138;color:#fff}
+.day-modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:1000;padding:20px}
+.day-modal-backdrop.active{display:flex}
+.day-modal{max-width:600px;width:100%;max-height:85vh;overflow-y:auto;padding:24px;position:relative;background:rgba(18,22,36,0.97)}
+.day-modal-close{position:absolute;top:16px;right:16px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.15);border-radius:50%;width:32px;height:32px;color:#fff;cursor:pointer;font-size:14px;line-height:1}
+.range-bar-wrap{margin:10px 0 18px}
+.range-bar-track{position:relative;height:10px;border-radius:5px;background:rgba(255,255,255,0.08);margin:8px 0}
+.range-bar-fill{position:absolute;top:0;bottom:0;border-radius:5px}
+.range-bar-avg{position:absolute;top:-4px;width:3px;height:18px;border-radius:2px}
+.range-bar-labels{display:flex;justify-content:space-between;font-size:11px;opacity:0.6}
+.source-breakdown{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:16px}
+.source-chip{padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.06);font-size:12px}
+.day-card-clickable{cursor:pointer}
+.day-modal-nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.15);border-radius:50%;width:36px;height:36px;color:#fff;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center}
+.day-modal-nav:hover{background:rgba(255,255,255,0.2)}
+.day-modal-nav.prev{left:8px}
+.day-modal-nav.next{right:8px}
+.day-modal-nav:disabled{opacity:0.2;cursor:default}
+.day-modal-nav:disabled:hover{background:rgba(255,255,255,0.1)}
+.metric-card-clickable{cursor:pointer;transition:all 0.15s}
+.metric-card-clickable:hover{background:rgba(255,255,255,0.1);transform:translateY(-2px)}
+.ar-estimate{font-size:11px;opacity:0.7;flex-basis:100%;margin:-4px 0 2px 152px}
+.ar-cap{font-size:11px;opacity:0.5;margin:0 0 10px 152px}
 .notif-status{font-size:12px;padding:8px 12px;border-radius:8px;margin-top:12px}
 .notif-on{background:rgba(105,219,124,0.15);color:#69db7c}
 .notif-off{background:rgba(255,169,77,0.15);color:#ffa94d}
@@ -114,7 +140,10 @@ h1{font-size:24px;font-weight:300;letter-spacing:-0.5px}
 .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media(max-width:800px){.two-col{grid-template-columns:1fr}.forecast-grid{grid-template-columns:repeat(4,1fr)}}
 .leaflet-tile-pane{filter:brightness(0.7) contrast(1.1) saturate(0.8)}
-.debug-panel{margin-top:16px;padding:16px;font-size:12px;font-family:monospace;max-height:300px;overflow-y:auto;background:rgba(0,0,0,0.4);border-radius:12px;border:1px solid rgba(255,255,255,0.08)}
+.debug-panel{margin-bottom:16px;padding:0;font-size:12px;font-family:monospace;max-height:65vh;display:flex;flex-direction:column;background:rgba(0,0,0,0.4);border-radius:12px;border:1px solid rgba(255,255,255,0.08)}
+.debug-header{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,0.08);flex-shrink:0}
+.debug-header span{opacity:0.6;font-size:11px;text-transform:uppercase;letter-spacing:0.5px}
+#debugLog{padding:16px;overflow-y:auto;flex:1;min-height:0}
 .debug-panel .log-entry{padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.05);line-height:1.5}
 .debug-panel .log-ok{color:#69db7c}
 .debug-panel .log-err{color:#ff6b6b}
@@ -150,22 +179,35 @@ h1{font-size:24px;font-weight:300;letter-spacing:-0.5px}
 </div>
 <div class="settings-panel glass" id="settingsPanel">
 <h3>API keys</h3>
-<div class="key-row"><label>Visual Crossing</label><input type="text" id="keyVC" value="" placeholder="Enter API key"><span class="status status-active" id="statusVC">Active</span></div>
-<div class="key-row"><label>OpenWeatherMap</label><input type="text" id="keyOWM" value="" placeholder="Enter API key"><span class="status status-active" id="statusOWM">Active</span></div>
-<div class="key-row"><label>Tomorrow.io</label><input type="text" id="keyTIO" value="" placeholder="Enter API key"><span class="status status-active" id="statusTIO">Active</span></div>
+<div class="key-row"><label>Visual Crossing</label><input type="text" id="keyVC" value="" placeholder="Enter API key"><span class="status status-active" id="statusVC">Active</span><a class="get-key-link" id="getkeyVC" href="https://www.visualcrossing.com/sign-up" target="_blank" rel="noopener">Get API key ↗</a></div>
+<div class="key-row"><label>OpenWeatherMap</label><input type="text" id="keyOWM" value="" placeholder="Enter API key"><span class="status status-active" id="statusOWM">Active</span><a class="get-key-link" id="getkeyOWM" href="https://home.openweathermap.org/users/sign_up" target="_blank" rel="noopener">Get API key ↗</a></div>
+<div class="key-row"><label>Tomorrow.io</label><input type="text" id="keyTIO" value="" placeholder="Enter API key"><span class="status status-active" id="statusTIO">Active</span><a class="get-key-link" id="getkeyTIO" href="https://app.tomorrow.io/signup" target="_blank" rel="noopener">Get API key ↗</a></div>
 <div class="key-row"><label>Open-Meteo</label><span style="font-size:13px;opacity:0.6;">No key needed (free)</span><span class="status status-active">Active</span></div>
+<h3 style="margin-top:16px;">Auto-refresh (per source)</h3>
+<div class="section-sub" style="margin:-2px 0 10px 0;">Drives current conditions, precip, wind, temperature, outlook, extended forecast &amp; radar tiles. Historical comparison is never auto-fetched — use its own Refresh button, since it's a separate one-time-per-visit call.</div>
+<div class="key-row"><label>Visual Crossing</label><select class="ar-select" id="autoVC" onchange="saveAutoRefreshSetting('vc')"></select><span class="ar-estimate" id="estVC"></span></div>
+<div class="ar-cap" id="capVC"></div>
+<div class="key-row"><label>OpenWeatherMap</label><select class="ar-select" id="autoOWM" onchange="saveAutoRefreshSetting('owm')"></select><span class="ar-estimate" id="estOWM"></span></div>
+<div class="ar-cap" id="capOWM"></div>
+<div class="key-row"><label>Tomorrow.io</label><select class="ar-select" id="autoTIO" onchange="saveAutoRefreshSetting('tio')"></select><span class="ar-estimate" id="estTIO"></span></div>
+<div class="ar-cap" id="capTIO"></div>
+<div class="key-row"><label>Open-Meteo</label><select class="ar-select" id="autoOM" onchange="saveAutoRefreshSetting('om')"></select><span class="ar-estimate" id="estOM"></span></div>
+<div class="ar-cap" id="capOM"></div>
 <h3 style="margin-top:16px;">Notification thresholds</h3>
 <div class="key-row"><label>Rain alert if >=</label><input type="number" id="rainThreshold" value="20" min="1" max="100" style="max-width:80px;"><span style="font-size:12px;opacity:0.5;">% chance</span></div>
 <div class="key-row"><label>Wind alert if >=</label><input type="number" id="windThreshold" value="25" min="1" max="100" style="max-width:80px;"><span style="font-size:12px;opacity:0.5;">mph</span></div>
 <button class="btn btn-primary" onclick="saveKeysAndRefresh()">Save & refresh</button>
 <div class="notif-status" id="notifStatus"></div>
 </div>
+<div class="debug-panel glass" id="debugPanel" style="display:none"><div class="debug-header"><span>Debug log</span><button class="refresh-btn" id="copyLogBtn" onclick="copyDebugLog()">📋 Copy log</button></div><div id="debugLog"></div></div>
 <div class="alert-banner rain" id="rainAlert"><div style="font-size:28px">🌧️</div><div><div class="alert-title" id="rainAlertTitle"></div><div class="alert-detail" id="rainAlertDetail"></div></div></div>
 <div class="alert-banner santa-ana" id="santaAnaAlert"><div style="font-size:28px">🔥💨</div><div><div class="alert-title" id="santaAnaAlertTitle"></div><div class="alert-detail" id="santaAnaAlertDetail"></div></div></div>
 <div class="alert-banner wind" id="windAlert"><div style="font-size:28px">💨</div><div><div class="alert-title" id="windAlertTitle"></div><div class="alert-detail" id="windAlertDetail"></div></div></div>
 <div id="errorContainer"></div>
 <div id="mainContent" class="loading">Fetching weather data from 4 sources...</div>
-<div class="debug-panel glass" id="debugPanel" style="display:none"><div id="debugLog"></div></div>
+</div>
+<div class="day-modal-backdrop" id="dayModalBackdrop" onclick="closeModal(event)">
+  <div class="day-modal glass" id="dayModal"><button class="day-modal-close" onclick="closeModal()">✕</button><div id="dayModalContent"></div></div>
 </div>
 <script>
 const API_COLORS={'Visual Crossing':'#60a5fa','OpenWeatherMap':'#f87171','Tomorrow.io':'#34d399','Open-Meteo':'#fbbf24','Consensus':'#a78bfa'};
@@ -175,7 +217,7 @@ let userLat=DEFAULT_LAT,userLon=DEFAULT_LON;
 let notificationsEnabled=false,notifiedRain=false,notifiedWind=false;
 const debugLog=[];
 // Cached data — fetch once, refresh manually
-let cachedSources=[],cachedCon=null,cachedAqi=null,cachedHist=null;
+let cachedSources=[],cachedCon=null,cachedAqi=null,cachedHist=null,cachedUV=[],cachedAqiForecast=null;
 let forecastTime=null,histTime=null;
 function ts(){return new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}
 
@@ -183,7 +225,7 @@ function ts(){return new Date().toLocaleTimeString('en-US',{hour:'numeric',minut
 // Rate limits: VC=1000/day, OWM=1000/day (free), TIO=500/day (free), OM=unlimited
 const apiCooldown={};
 const API_LIMITS={
-  'Visual Crossing':{daily:1000,cooldownMin:30,note:'1,000 calls/day free tier. 401=bad key, 429=over limit.'},
+  'Visual Crossing':{daily:1000,cooldownMin:30,note:'1,000 "record cost" units/day (NOT flat calls) — our 15-day hourly request costs ~360 records per call, so only ~2 refreshes/day total are safe. 401=bad key, 429=over cost limit.'},
   'OpenWeatherMap':{daily:1000,cooldownMin:15,note:'1,000 calls/day free tier (60/min). New keys take up to 2hrs to activate. 401=key not active yet.'},
   'Tomorrow.io':{daily:500,cooldownMin:30,note:'500 calls/day free tier (25/hr). 429=rate limited.'},
   'Open-Meteo':{daily:999999,cooldownMin:5,note:'Free, no key needed. Rarely fails.'}
@@ -237,13 +279,262 @@ function log(level,source,msg,detail){
   }
 }
 function toggleDebug(){document.getElementById('debugPanel').style.display=document.getElementById('debugPanel').style.display==='none'?'block':'none'}
+// --- DAY DETAIL MODAL ---
+// Note: none of the 4 APIs return hourly data beyond ~today/tomorrow (each normalizer only keeps
+// near-term hours), so a far-out extended-forecast day has no real hourly curve to draw. Instead of
+// faking one, this shows each day's DAILY forecast spread across sources — a real, honest range
+// ("could be a bit more, could be a bit less") rather than an invented hourly line.
+function rangeBarHtml(min,max,avg,lo,hi,unit,color){
+  const span=(hi-lo)||1;
+  const clamp=v=>Math.max(0,Math.min(100,v));
+  const leftPct=clamp((min-lo)/span*100),widthPct=clamp((max-min)/span*100),avgPct=clamp((avg-lo)/span*100);
+  return`<div class="range-bar-wrap">
+    <div class="range-bar-track">
+      <div class="range-bar-fill" style="left:${leftPct}%;width:${widthPct}%;background:${color}40"></div>
+      <div class="range-bar-avg" style="left:calc(${avgPct}% - 1.5px);background:${color}"></div>
+    </div>
+    <div class="range-bar-labels"><span>${min}${unit} low est.</span><strong style="color:${color}">${avg}${unit} consensus</strong><span>${max}${unit} high est.</span></div>
+  </div>`;
+}
+let currentModalDate=null;
+function getDailyDateList(){return cachedSources.reduce((b,s)=>s.daily.length>b.length?s.daily:b,[]).map(d=>d.date)}
+function navigateDay(delta){
+  const dates=getDailyDateList(),idx=dates.indexOf(currentModalDate),newIdx=idx+delta;
+  if(newIdx<0||newIdx>=dates.length)return;
+  openDayDetail(dates[newIdx]);
+}
+function openDayDetail(dateStr){
+  const entries=cachedSources.map(s=>({source:s.source,d:s.daily.find(x=>x.date===dateStr)})).filter(e=>e.d);
+  if(!entries.length)return;
+  currentModalDate=dateStr;
+  const dates=getDailyDateList(),idx=dates.indexOf(dateStr),hasPrev=idx>0,hasNext=idx>=0&&idx<dates.length-1;
+  const conD=cachedCon&&cachedCon.daily.find(x=>x.date===dateStr);
+  const dn=new Date(dateStr+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  const highs=entries.map(e=>e.d.tempMax),lows=entries.map(e=>e.d.tempMin),rains=entries.map(e=>e.d.precip),winds=entries.map(e=>e.d.wind);
+  const avg=arr=>Math.round(arr.reduce((a,b)=>a+b,0)/arr.length);
+  const hiMin=Math.min(...highs),hiMax=Math.max(...highs),hiAvg=conD?conD.tempMax:avg(highs);
+  const loMin=Math.min(...lows),loMax=Math.max(...lows),loAvg=conD?conD.tempMin:avg(lows);
+  const rainMin=Math.min(...rains),rainMax=Math.max(...rains),rainAvg=conD?conD.precip:avg(rains);
+  const windAvg=conD?conD.wind:avg(winds);
+  const icon=(conD&&conD.icon)||entries[0].d.icon||'🌤️';
+  const tempLo=Math.min(loMin,hiMin)-3,tempHi=Math.max(loMax,hiMax)+3;
+  const html=`
+    <button class="day-modal-nav prev" ${hasPrev?'':'disabled'} onclick="navigateDay(-1)">‹</button>
+    <button class="day-modal-nav next" ${hasNext?'':'disabled'} onclick="navigateDay(1)">›</button>
+    <div style="padding:0 34px">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:4px"><span style="font-size:40px">${icon}</span><div><h3 style="font-weight:400;font-size:20px">${dn}</h3><div style="opacity:0.6;font-size:13px">${entries.length} source${entries.length===1?'':'s'} reporting</div></div></div>
+      <div style="margin-top:22px">
+        <div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.5px">High temperature</div>
+        ${rangeBarHtml(hiMin,hiMax,hiAvg,tempLo,tempHi,'°','#ff8787')}
+        <div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.5px">Low temperature</div>
+        ${rangeBarHtml(loMin,loMax,loAvg,tempLo,tempHi,'°','#74c0fc')}
+        <div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.5px">Rain chance</div>
+        ${rangeBarHtml(rainMin,rainMax,rainAvg,0,100,'%','#60a5fa')}
+      </div>
+      <div style="font-size:13px;opacity:0.7">💨 Wind: ~${windAvg} mph average across sources</div>
+      <div class="source-breakdown">${entries.map(e=>`<div class="source-chip"><div style="color:${API_COLORS[e.source]};font-weight:500;margin-bottom:3px">${e.source}</div>${e.d.tempMax}°/${e.d.tempMin}° · ${e.d.precip}% rain · ${e.d.wind}mph</div>`).join('')}</div>
+    </div>`;
+  document.getElementById('dayModalContent').innerHTML=html;
+  document.getElementById('dayModalBackdrop').classList.add('active');
+}
+function closeModal(e){if(e&&e.target!==e.currentTarget)return;document.getElementById('dayModalBackdrop').classList.remove('active')}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+
+// --- WIND / RAIN DETAIL (same chart, enlarged, in the modal) ---
+function openPrecipDetail(){
+  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Precipitation forecast</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Chance of rain by hour</div><div id="precipTogglesModal" style="margin-bottom:10px"></div><div class="chart-container" style="height:420px"><canvas id="precipChartModal"></canvas></div>`;
+  document.getElementById('dayModalBackdrop').classList.add('active');
+  buildToggles('precipTogglesModal',cachedSources,()=>renderPrecipChart('precipChartModal','precipTogglesModal','precipModal'));
+  renderPrecipChart('precipChartModal','precipTogglesModal','precipModal');
+}
+function openWindDetail(){
+  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Wind speed forecast</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Threshold: ${getThresholds().wind} mph</div><div id="windTogglesModal" style="margin-bottom:10px"></div><div class="chart-container" style="height:420px"><canvas id="windChartModal"></canvas></div>`;
+  document.getElementById('dayModalBackdrop').classList.add('active');
+  buildToggles('windTogglesModal',cachedSources,()=>renderWindChart('windChartModal','windTogglesModal','windModal'));
+  renderWindChart('windChartModal','windTogglesModal','windModal');
+}
+function openTempDetail(){
+  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Temperature consensus</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Consensus average with min/max range shaded</div><div class="chart-container" style="height:420px"><canvas id="tempChartModal"></canvas></div>`;
+  document.getElementById('dayModalBackdrop').classList.add('active');
+  renderTempChart('tempChartModal','tempModal');
+}
+function openHumidityDetail(){
+  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Humidity forecast</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Relative humidity by hour</div><div id="humidityTogglesModal" style="margin-bottom:10px"></div><div class="chart-container" style="height:420px"><canvas id="humidityChartModal"></canvas></div>`;
+  document.getElementById('dayModalBackdrop').classList.add('active');
+  buildToggles('humidityTogglesModal',cachedSources,()=>renderHumidityChart());
+  renderHumidityChart();
+}
+
+// --- AIR QUALITY & UV DETAIL ---
+function getUvLabel(v){if(v<3)return{l:'Low',c:'#69db7c'};if(v<6)return{l:'Moderate',c:'#ffd43b'};if(v<8)return{l:'High',c:'#ff922b'};if(v<11)return{l:'Very High',c:'#ff6b6b'};return{l:'Extreme',c:'#cc5de8'}}
+function aqiExplain(label){
+  const m={'Good':'Air quality is satisfactory and poses little or no risk.','Moderate':'Acceptable air quality, but unusually sensitive people may want to limit prolonged outdoor exertion.','Unhealthy (sensitive)':'Sensitive groups (asthma, kids, older adults) may feel effects. The general public is less likely to be affected.','Unhealthy':'Everyone may begin to experience health effects; sensitive groups more so. Consider limiting prolonged outdoor exertion.','Very unhealthy':'Health alert — everyone may experience more serious effects. Avoid prolonged outdoor exertion.'};
+  return m[label]||'';
+}
+function uvExplain(label){
+  const m={'Low':'Minimal sun protection needed for most skin types.','Moderate':'Wear sunscreen (SPF 30+), sunglasses, and a hat for extended time outside.','High':'Sunscreen, hat, and shade recommended, especially 10am–4pm.','Very High':'Extra protection needed — sunscreen, protective clothing, and shade during midday.','Extreme':'Unprotected skin can burn quickly — avoid the sun 10am–4pm if possible.'};
+  return m[label]||'';
+}
+async function fetchAqiForecast(lat,lon,key){
+  log('info','OpenWeatherMap','Fetching AQI forecast (on demand)');
+  const r=await fetch(`https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=${lat}&lon=${lon}&appid=${key}`);
+  if(!r.ok)throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+async function openAqiDetail(currentAqiVal){
+  const keys=getKeys(),aqiInf=getAqiLabel(currentAqiVal);
+  const peakUv=cachedUV.length?Math.max(...cachedUV.map(u=>u.uv)):null;
+  const uvInf=peakUv!==null?getUvLabel(peakUv):null;
+  document.getElementById('dayModalContent').innerHTML=`
+    <h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Air quality &amp; sun exposure</h3>
+    <div style="opacity:0.6;font-size:13px;margin-bottom:16px">Orange, CA — today</div>
+    <div style="display:flex;align-items:center;gap:14px;margin-bottom:6px"><div style="font-size:32px;font-weight:300;color:${aqiInf.c}">${currentAqiVal}</div><div><div style="font-weight:500">${aqiInf.l}</div><div style="font-size:12px;opacity:0.6">US AQI scale, current reading</div></div></div>
+    <div style="font-size:13px;line-height:1.6;opacity:0.85;margin-bottom:18px">${aqiExplain(aqiInf.l)}</div>
+    <div id="aqiForecastArea"><div style="opacity:0.6;font-size:13px">Loading today's AQI forecast…</div></div>
+    ${uvInf?`<div style="margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.1)">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:6px"><div style="font-size:32px;font-weight:300;color:${uvInf.c}">${peakUv}</div><div><div style="font-weight:500">Peak UV index — ${uvInf.l}</div><div style="font-size:12px;opacity:0.6">Today, Open-Meteo</div></div></div>
+      <div style="font-size:13px;line-height:1.6;opacity:0.85">${uvExplain(uvInf.l)}</div>
+    </div>`:''}`;
+  document.getElementById('dayModalBackdrop').classList.add('active');
+  const area=document.getElementById('aqiForecastArea');
+  if(!keys.owm){area.innerHTML='<div style="font-size:13px;opacity:0.6">Add an OpenWeatherMap key in Settings to see the hourly AQI forecast.</div>';return}
+  try{
+    const data=cachedAqiForecast||await fetchAqiForecast(userLat,userLon,keys.owm);
+    cachedAqiForecast=data;
+    const today=new Date().toDateString();
+    const todays=(data.list||[]).filter(e=>new Date(e.dt*1000).toDateString()===today);
+    if(!todays.length){area.innerHTML='<div style="font-size:13px;opacity:0.6">No forecast data available for the rest of today.</div>';return}
+    area.innerHTML=`<div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">Hourly AQI, rest of today</div><div class="chart-container" style="height:200px"><canvas id="aqiForecastChart"></canvas></div>`;
+    const labels=todays.map(e=>fmtH(String(new Date(e.dt*1000).getHours()).padStart(2,'0')+':00'));
+    const vals=todays.map(e=>owmAqi(e.main.aqi,e.components));
+    if(charts.aqiForecast)charts.aqiForecast.destroy();
+    charts.aqiForecast=new Chart(document.getElementById('aqiForecastChart'),{type:'bar',data:{labels,datasets:[{label:'AQI',data:vals,backgroundColor:vals.map(v=>getAqiLabel(v).c+'aa'),borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',font:{size:10}}}}}});
+  }catch(e){area.innerHTML=`<div style="font-size:13px;color:#ff6b6b">Couldn't load AQI forecast: ${e.message}</div>`;log('err','OpenWeatherMap','AQI forecast failed',e.message)}
+}
+function copyDebugLog(){
+  const text=debugLog.map(e=>`[${e.ts}] ${e.source}: ${e.msg}${e.detail?' — '+e.detail:''}`).join('\n')||'(log is empty)';
+  const btn=document.getElementById('copyLogBtn'),done=ok=>{const old=btn.textContent;btn.textContent=ok?'✓ Copied!':'✗ Copy failed';setTimeout(()=>btn.textContent=old,1500)};
+  if(navigator.clipboard&&window.isSecureContext){
+    navigator.clipboard.writeText(text).then(()=>done(true)).catch(()=>copyFallback(text,done));
+  }else copyFallback(text,done);
+}
+function copyFallback(text,done){
+  const ta=document.createElement('textarea');
+  ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);
+  ta.select();
+  try{done(document.execCommand('copy'))}catch(e){done(false)}
+  document.body.removeChild(ta);
+}
 function toggleSettings(){document.getElementById('settingsPanel').classList.toggle('open')}
 function getKeys(){return{vc:document.getElementById('keyVC').value.trim(),owm:document.getElementById('keyOWM').value.trim(),tio:document.getElementById('keyTIO').value.trim()}}
 function getThresholds(){return{rain:parseInt(document.getElementById('rainThreshold').value)||20,wind:parseInt(document.getElementById('windThreshold').value)||25}}
-function saveKeysAndRefresh(){const k=getKeys();localStorage.setItem('wk_vc',k.vc);localStorage.setItem('wk_owm',k.owm);localStorage.setItem('wk_tio',k.tio);localStorage.setItem('wk_rain_th',document.getElementById('rainThreshold').value);localStorage.setItem('wk_wind_th',document.getElementById('windThreshold').value);
+async function saveKeysAndRefresh(){const k=getKeys();localStorage.setItem('wk_vc',k.vc);localStorage.setItem('wk_owm',k.owm);localStorage.setItem('wk_tio',k.tio);localStorage.setItem('wk_rain_th',document.getElementById('rainThreshold').value);localStorage.setItem('wk_wind_th',document.getElementById('windThreshold').value);
   // Clear all cooldowns when keys change — user wants a fresh start
   Object.keys(apiCooldown).forEach(k=>delete apiCooldown[k]);log('info','Dashboard','All cooldowns cleared — retrying all APIs');
-  updateStatusBadges(k);fetchAllWeather()}
+  updateStatusBadges(k);updateAllAutoRefreshEstimates();
+  // Settings-safe refresh: update the sections in place instead of blanking/rebuilding the whole page
+  // (fetchAllWeather() does a full rebuild — fine for first load, disruptive mid-edit here).
+  clearErrors();
+  const ok=await fetchForecastData();
+  if(!ok){showError('No data returned. Check your API keys above.');return}
+  if(document.getElementById('metricsGrid')){
+    renderMetrics();renderPrecipChart();renderWindChart();renderTempChart();renderOutlook();renderDailyCharts();renderExtendedSection();
+    log('ok','Dashboard','Refreshed in place — page position and open panels untouched');
+  }else{
+    // First-ever load (skeleton not built yet) — needs the one-time full render.
+    await loadHistDataOnce();
+    render(cachedSources,cachedCon,cachedAqi,cachedHist);
+  }
+}
+// --- AUTO-REFRESH (per source, independent cadence) ---
+// Each provider polls itself on its own timer and merges its result into cachedSources, then the
+// consensus + "cheap" sections (current/precip/wind/temp/outlook/extended/radar) re-render from cache.
+// Historical comparison is deliberately excluded — it's an expensive one-off (extra VC calls), manual only.
+const AUTO_REFRESH_META={
+  // perCycle = cost consumed per single fetch, in whatever unit that provider's daily cap uses.
+  // Visual Crossing bills "record cost", not flat calls: our request pulls hourly+daily data across a
+  // 15-day window, and VC's own pricing adds ~24 records/day of hourly data requested (~1/day for daily-only).
+  // 15 days × ~24 ≈ 360 records for ONE call — that's why it hit "Maximum daily cost exceeded" so fast.
+  vc:{name:'Visual Crossing',perCycle:360,unit:'records',requiresKey:true},
+  owm:{name:'OpenWeatherMap',perCycle:3,unit:'calls',requiresKey:true}, // current + forecast + air_pollution
+  tio:{name:'Tomorrow.io',perCycle:1,unit:'calls',requiresKey:true},
+  om:{name:'Open-Meteo',perCycle:1,unit:'calls',requiresKey:false}
+};
+const AUTO_REFRESH_OPTIONS=[[0,'Manual (refresh button only)'],[5,'Every 5 minutes'],[15,'Every 15 minutes'],[30,'Every 30 minutes'],[60,'Every hour'],[180,'Every 3 hours'],[360,'Every 6 hours'],[720,'Every 12 hours'],[1440,'Every 24 hours']];
+const autoRefreshTimers={vc:null,owm:null,tio:null,om:null};
+function populateAutoRefreshSelects(){
+  Object.keys(AUTO_REFRESH_META).forEach(p=>{
+    const sel=document.getElementById('auto'+p.toUpperCase());
+    sel.innerHTML=AUTO_REFRESH_OPTIONS.map(([v,label])=>`<option value="${v}">${label}</option>`).join('');
+    const meta=AUTO_REFRESH_META[p],cap=document.getElementById('cap'+p.toUpperCase());
+    if(cap)cap.textContent=API_LIMITS[meta.name].note+` (this app's cost per refresh: ~${meta.perCycle} ${meta.unit})`;
+  });
+}
+function computeSourceEstimate(providerKey,minutes){
+  const meta=AUTO_REFRESH_META[providerKey],keys=getKeys();
+  if(meta.requiresKey&&!keys[providerKey])return'No key set — add one above to enable';
+  if(!minutes){
+    // Even "Manual" is worth flagging for VC — a single click can matter when the cap is this tight.
+    const cap=API_LIMITS[meta.name].daily;
+    if(cap<999999&&meta.perCycle*3>cap)return`Manual only. Heads up: each refresh costs ~${meta.perCycle} ${meta.unit} of your ${cap}/day cap — only a few manual clicks/day is safe.`;
+    return'Manual only';
+  }
+  const cap=API_LIMITS[meta.name].daily,cyclesPerDay=Math.ceil(1440/minutes),perDay=cyclesPerDay*meta.perCycle;
+  if(cap>=999999)return`~${cyclesPerDay} calls/day — no daily limit`;
+  if(perDay>cap){
+    const cyclesUntilCap=Math.max(1,Math.floor(cap/meta.perCycle)),hrs=cyclesUntilCap*minutes/60;
+    return`⚠ ~${perDay} ${meta.unit}/day needed vs ${cap}/day cap — hits limit after ~${hrs<1?Math.round(hrs*60)+'min':hrs.toFixed(1)+'hr'} (${cyclesUntilCap} refresh${cyclesUntilCap===1?'':'es'}), then cools down until quota resets`;
+  }
+  return`✓ ~${perDay} ${meta.unit}/day of ${cap}/day cap — full 24hr coverage`;
+}
+function updateAllAutoRefreshEstimates(){
+  Object.keys(AUTO_REFRESH_META).forEach(p=>{
+    const minutes=parseInt(document.getElementById('auto'+p.toUpperCase()).value)||0;
+    document.getElementById('est'+p.toUpperCase()).textContent=computeSourceEstimate(p,minutes);
+  });
+}
+function saveAutoRefreshSetting(providerKey){
+  const minutes=parseInt(document.getElementById('auto'+providerKey.toUpperCase()).value)||0;
+  localStorage.setItem('wk_autorefresh_'+providerKey,minutes);
+  startAutoRefreshForSource(providerKey,minutes);
+  updateAllAutoRefreshEstimates();
+}
+function startAutoRefreshForSource(providerKey,minutes){
+  if(autoRefreshTimers[providerKey]){clearInterval(autoRefreshTimers[providerKey]);autoRefreshTimers[providerKey]=null}
+  if(minutes>0)autoRefreshTimers[providerKey]=setInterval(()=>autoRefreshSource(providerKey),minutes*60000);
+}
+function renderAutoSections(){
+  if(!cachedCon)return;
+  renderMetrics();renderPrecipChart();renderWindChart();renderTempChart();renderOutlook();renderDailyCharts();renderExtendedSection();
+  // renderMetrics() already calls renderAnomalies()/renderTodayTips()/syncTipsAnomaliesLayout() internally.
+}
+async function autoRefreshSource(providerKey){
+  const meta=AUTO_REFRESH_META[providerKey],keys=getKeys();
+  if(meta.requiresKey&&!keys[providerKey])return;
+  if(isOnCooldown(meta.name))return;
+  log('info','Dashboard',`Auto-refresh: ${meta.name}`);
+  try{
+    let normalized;
+    if(providerKey==='vc')normalized=normVC(await fetchVC(userLat,userLon,keys.vc));
+    else if(providerKey==='owm'){
+      normalized=normOWM(await fetchOWM(userLat,userLon,keys.owm));
+      try{cachedAqi=await fetchAQI(userLat,userLon,keys.owm)}catch(e){}
+    }
+    else if(providerKey==='tio')normalized=normTIO(await fetchTIO(userLat,userLon,keys.tio));
+    else normalized=normOM(await fetchOM(userLat,userLon));
+    cachedSources=cachedSources.filter(s=>s.source!==normalized.source);
+    cachedSources.push(normalized);
+    cachedCon=consensus(cachedSources);
+    forecastTime=ts();
+    delete apiCooldown[meta.name];
+    log('ok',meta.name,'Auto-refreshed');
+    renderAutoSections();
+    if(providerKey==='owm'&&radarMap)refreshRadarTiles();
+  }catch(e){
+    const st=extractHttpStatus(e.message);showError(meta.name+': '+e.message);setCooldown(meta.name,st||500);
+    log('err',meta.name,'Auto-refresh failed',e.message);
+  }
+}
 function updateStatusBadges(keys){
   const names={VC:'Visual Crossing',OWM:'OpenWeatherMap',TIO:'Tomorrow.io'};
   ['VC','OWM','TIO'].forEach(id=>{
@@ -252,6 +543,7 @@ function updateStatusBadges(keys){
     if(cd&&Date.now()<cd.until){const m=Math.ceil((cd.until-Date.now())/60000);el.textContent=`Cooldown (${m}m)`;el.className='status status-inactive'}
     else if(!key){el.textContent='Not set';el.className='status status-inactive'}
     else{el.textContent='Active';el.className='status status-active'}
+    document.getElementById('getkey'+id).style.display=key?'none':'inline-block'
   })
 }
 function showError(msg){document.getElementById('errorContainer').innerHTML+=`<div class="error-msg">${msg}</div>`}
@@ -312,7 +604,7 @@ async function fetchTIO(lat,lon,key){
 }
 async function fetchOM(lat,lon){
   log('info','Open-Meteo','Fetching 16-day forecast');
-  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,weathercode&temperature_unit=fahrenheit&wind_speed_unit=mph&forecast_days=16&timezone=auto`);
+  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,weathercode&temperature_unit=fahrenheit&wind_speed_unit=mph&forecast_days=16&timezone=auto`);
   if(!r.ok){log('err','Open-Meteo',`HTTP ${r.status}`);throw new Error(`HTTP ${r.status}`)}
   const data=await r.json();
   log('ok','Open-Meteo',`Hourly: ${(data.hourly?.time||[]).length}, Daily: ${(data.daily?.time||[]).length}`);
@@ -325,7 +617,7 @@ async function fetchHistorical(lat,lon,key){
   const[vcLast,vcThis,archive]=await Promise.all([
     key?fetch(`https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${yr-1}-${m}-01/${yr-1}-${m}-28?unitGroup=us&key=${key}&contentType=json&include=days`).then(r=>r.ok?r.json():null).catch(()=>null):null,
     key?fetch(`https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${yr}-${m}-01/${yr}-${m}-${d}?unitGroup=us&key=${key}&contentType=json&include=days`).then(r=>r.ok?r.json():null).catch(()=>null):null,
-    fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${yr-10}-01-01&end_date=${yr-1}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&temperature_unit=fahrenheit&timezone=auto`).then(r=>r.ok?r.json():null).catch(()=>null)
+    fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${yr-10}-01-01&end_date=${yr-1}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`).then(r=>r.ok?r.json():null).catch(()=>null)
   ]);
   log('ok','Historical',`VC last year: ${vcLast?vcLast.days.length+' days':'N/A'}, Archive: ${archive?'loaded':'N/A'}`);
   return{lastYear:vcLast,thisYear:vcThis,archive};
@@ -359,7 +651,8 @@ function omWMO(code){if(code<=1)return'☀️';if(code<=3)return'⛅';if(code<=4
 function normOM(data){
   const hourly=[],daily=[],h=data.hourly||{},dd=data.daily||{};
   const nowDate=new Date().toDateString();
-  (h.time||[]).forEach((t,i)=>{if(new Date(t).toDateString()===nowDate)hourly.push({time:String(new Date(t).getHours()).padStart(2,'0')+':00',temp:Math.round(h.temperature_2m[i]),feelsLike:Math.round(h.temperature_2m[i]),humidity:Math.round(h.relative_humidity_2m[i]||0),wind:Math.round(h.wind_speed_10m[i]||0),windGust:Math.round(h.wind_gusts_10m[i]||0),windDir:h.wind_direction_10m[i]||0,precip:Math.round(h.precipitation_probability[i]||0),condition:''})});
+  cachedUV=[];
+  (h.time||[]).forEach((t,i)=>{if(new Date(t).toDateString()===nowDate){hourly.push({time:String(new Date(t).getHours()).padStart(2,'0')+':00',temp:Math.round(h.temperature_2m[i]),feelsLike:Math.round(h.temperature_2m[i]),humidity:Math.round(h.relative_humidity_2m[i]||0),wind:Math.round(h.wind_speed_10m[i]||0),windGust:Math.round(h.wind_gusts_10m[i]||0),windDir:h.wind_direction_10m[i]||0,precip:Math.round(h.precipitation_probability[i]||0),condition:''});cachedUV.push({time:String(new Date(t).getHours()).padStart(2,'0')+':00',uv:h.uv_index?Math.round(h.uv_index[i]*10)/10:0})}});
   (dd.time||[]).forEach((t,i)=>daily.push({date:t,tempMax:Math.round(dd.temperature_2m_max[i]),tempMin:Math.round(dd.temperature_2m_min[i]),precip:Math.round(dd.precipitation_probability_max[i]||0),wind:Math.round(dd.wind_speed_10m_max[i]||0),windGust:Math.round(dd.wind_gusts_10m_max[i]||0),windDir:dd.wind_direction_10m_dominant[i]||0,humidity:0,condition:'',icon:omWMO(dd.weathercode?dd.weathercode[i]:0)}));
   const nowH=new Date().getHours(),f=hourly[Math.min(nowH,hourly.length-1)]||hourly[0]||{temp:0,feelsLike:0,humidity:0,wind:0,windGust:0,windDir:0,condition:'',precip:0};
   return{current:{...f},hourly,daily,source:'Open-Meteo'};
@@ -445,12 +738,17 @@ function buildToggles(id,sources,fn){const el=document.getElementById(id);[...so
 function getActive(id){const n=[];document.querySelectorAll(`#${id} .toggle-chip.active`).forEach(t=>n.push(t.textContent));return n}
 
 function renderExtChart(sources){
-  if(charts.ext)charts.ext.destroy();
+  if(charts.extTemp)charts.extTemp.destroy();
+  if(charts.extRain)charts.extRain.destroy();
   const long=sources.reduce((b,s)=>s.daily.length>b.daily.length?s:b,sources[0]);
   const labels=long.daily.map(d=>new Date(d.date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'}));
-  const ds=[];
-  sources.forEach(s=>{if(s.daily.length<5)return;ds.push({label:s.source+' High',data:s.daily.map(d=>d.tempMax),borderColor:API_COLORS[s.source],borderWidth:2,tension:0.3,pointRadius:2,pointBackgroundColor:API_COLORS[s.source],fill:false});ds.push({label:s.source+' Rain%',data:s.daily.map(d=>d.precip),borderColor:API_COLORS[s.source]+'80',borderWidth:1,borderDash:[3,3],tension:0.3,pointRadius:0,fill:false,yAxisID:'y1'})});
-  charts.ext=new Chart(document.getElementById('extChart'),{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:8,font:{size:10}}}},scales:{y:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)',font:{size:10}},title:{display:true,text:'Temp °F',color:'rgba(255,255,255,0.4)',font:{size:10}}},y1:{position:'right',min:0,max:100,grid:{display:false},ticks:{callback:v=>v+'%',color:'rgba(255,255,255,0.5)',font:{size:10}},title:{display:true,text:'Rain%',color:'rgba(255,255,255,0.4)',font:{size:10}}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',font:{size:9},maxRotation:45}}}}});
+  const usable=sources.filter(s=>s.daily.length>=5);
+  const xAxis={grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',font:{size:9},maxRotation:45}};
+  const legend={position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:8,font:{size:10}}};
+  const tempDs=usable.map(s=>({label:s.source,data:s.daily.map(d=>d.tempMax),borderColor:API_COLORS[s.source],borderWidth:2,tension:0.3,pointRadius:2,pointBackgroundColor:API_COLORS[s.source],fill:false}));
+  charts.extTemp=new Chart(document.getElementById('extTempChart'),{type:'line',data:{labels,datasets:tempDs},options:{responsive:true,maintainAspectRatio:false,plugins:{legend},scales:{y:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+'°',color:'rgba(255,255,255,0.5)',font:{size:10}}},x:xAxis}}});
+  const rainDs=usable.map(s=>({label:s.source,data:s.daily.map(d=>d.precip),borderColor:API_COLORS[s.source],borderWidth:2,tension:0.3,pointRadius:2,pointBackgroundColor:API_COLORS[s.source],fill:false}));
+  charts.extRain=new Chart(document.getElementById('extRainChart'),{type:'line',data:{labels,datasets:rainDs},options:{responsive:true,maintainAspectRatio:false,plugins:{legend},scales:{y:{min:0,max:100,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+'%',color:'rgba(255,255,255,0.5)',font:{size:10}}},x:xAxis}}});
 }
 
 function renderHist(hist){
@@ -462,13 +760,24 @@ function renderHist(hist){
   // Process 10-year archive
   let tenYrMonthlyRain=Array(12).fill(0),tenYrMonthlyTemp=Array(12).fill(null).map(()=>[]),tenYrCount=Array(12).fill(0);
   let lastYrMonthlyRain=Array(12).fill(0),thisYrMonthlyRain=Array(12).fill(0);
+  // Extra stats scoped to the current month only, across all 10 archived years
+  let hottestDay={temp:-999,date:null},coldestDay={temp:999,date:null};
+  let yearlyAvgHigh={},hotDaysTotal=0,hotDaysYears=0;
   if(hist.archive&&hist.archive.daily){
     const ad=hist.archive.daily;
     (ad.time||[]).forEach((t,i)=>{
       const dt=new Date(t+'T12:00:00'),m=dt.getMonth(),y=dt.getFullYear();
       tenYrMonthlyRain[m]+=(ad.precipitation_sum[i]||0);tenYrMonthlyTemp[m].push(ad.temperature_2m_max[i]);tenYrCount[m]++;
       if(y===lastYr)lastYrMonthlyRain[m]+=(ad.precipitation_sum[i]||0);
+      if(m===curMonth){
+        const hi=ad.temperature_2m_max[i],lo=ad.temperature_2m_min[i];
+        if(hi>hottestDay.temp)hottestDay={temp:hi,date:dt};
+        if(lo<coldestDay.temp)coldestDay={temp:lo,date:dt};
+        (yearlyAvgHigh[y]=yearlyAvgHigh[y]||{sum:0,count:0}).sum+=hi;yearlyAvgHigh[y].count++;
+        if(hi>=90)hotDaysTotal++;
+      }
     });
+    hotDaysYears=Object.keys(yearlyAvgHigh).length;
   }
   const tenYrAvgRain=tenYrMonthlyRain.map((v,i)=>tenYrCount[i]?parseFloat((v/(tenYrCount[i]/30.4)/12).toFixed(2)):0);
   // Simpler: total rain per month averaged over 10 years
@@ -485,6 +794,11 @@ function renderHist(hist){
     const thisRain=hist.thisYear.days.reduce((s,d)=>s+(d.precip||0),0).toFixed(2);
     const lastRain=hist.lastYear.days.reduce((s,d)=>s+(d.precip||0),0).toFixed(2);
     const tempDiff=thisAvgH-lastAvgH;
+    let dryStreak=0;
+    for(let i=hist.thisYear.days.length-1;i>=0;i--){if((hist.thisYear.days[i].precip||0)<=0.01)dryStreak++;else break}
+    const hotDaysThis=hist.thisYear.days.filter(d=>d.tempmax>=90).length;
+    const hotDaysAvg10=hotDaysYears?(hotDaysTotal/hotDaysYears).toFixed(1):null;
+    const rainPct=parseFloat(tenYrAvgRainMonth[curMonth])>0?Math.round(parseFloat(thisRain)/tenYrAvgRainMonth[curMonth]*100):null;
 
     facts+=`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px">
       <div class="hist-card"><div class="hist-label">${mn} ${yr} (so far)</div><div class="hist-value">${thisAvgH}°F avg high</div><div class="hist-sub">${thisRainD} rain days · <span style="color:#90caf9">${thisRain}"</span> total</div></div>
@@ -493,7 +807,11 @@ function renderHist(hist){
     </div>`;
     facts+=`<div style="font-size:14px;line-height:1.8">
       <strong style="font-weight:500">Temperature:</strong> This ${mn} is <span style="color:${tempDiff>0?'#ffa94d':'#60a5fa'}">${Math.abs(tempDiff)}°F ${tempDiff>0?'warmer':'cooler'}</span> than last year, and <span style="color:${thisAvgH-avgH10>0?'#ffa94d':'#60a5fa'}">${Math.abs(thisAvgH-avgH10)}°F ${thisAvgH-avgH10>0?'above':'below'}</span> the 10-year average.<br>
-      <strong style="font-weight:500">Rainfall:</strong> <span style="color:#90caf9">${thisRain}"</span> this month vs ${lastRain}" last year vs ${tenYrAvgRainMonth[curMonth]}" 10-year avg.
+      <strong style="font-weight:500">Rainfall:</strong> <span style="color:#90caf9">${thisRain}"</span> this month vs ${lastRain}" last year vs ${tenYrAvgRainMonth[curMonth]}" 10-year avg${rainPct!==null?` (<span style="color:${rainPct>=100?'#90caf9':'#ffa94d'}">${rainPct}% of normal</span>)`:''}.
+    </div>`;
+    facts+=`<div style="font-size:14px;line-height:1.8;margin-top:8px">
+      <strong style="font-weight:500">Dry streak:</strong> ${dryStreak?`${dryStreak} day${dryStreak===1?'':'s'} with no measurable rain, through today`:'Rain fell yesterday or today'}.<br>
+      <strong style="font-weight:500">Hot days (90°F+):</strong> ${hotDaysThis} so far this ${mn}${hotDaysAvg10!==null?`, vs a full-month average of ${hotDaysAvg10} in a typical ${mn}`:''}.
     </div>`;
 
     // Temp chart
@@ -516,6 +834,15 @@ function renderHist(hist){
       <strong style="font-weight:500">Wettest month (10yr avg):</strong> <span style="color:#90caf9">${mLabels[wettestI]}</span> with ${tenYrAvgRainMonth[wettestI]}" avg rain<br>
       <strong style="font-weight:500">Driest month (10yr avg):</strong> <span style="color:#ffa94d">${mLabels[driestI]}</span> with ${tenYrAvgRainMonth[driestI]}" avg rain
     </div>`;
+    if(hottestDay.date){
+      const years=Object.keys(yearlyAvgHigh).map(Number).sort((a,b)=>a-b);
+      const earliestY=years[0],latestY=years[years.length-1];
+      const trend=years.length>1?(yearlyAvgHigh[latestY].sum/yearlyAvgHigh[latestY].count)-(yearlyAvgHigh[earliestY].sum/yearlyAvgHigh[earliestY].count):null;
+      facts+=`<div style="font-size:14px;line-height:1.8;margin-top:12px">
+        <strong style="font-weight:500">Record hottest ${mn} day (since ${earliestY}):</strong> <span style="color:#ff8787">${Math.round(hottestDay.temp)}°F</span> on ${hottestDay.date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}<br>
+        <strong style="font-weight:500">Record coldest ${mn} day (since ${earliestY}):</strong> <span style="color:#74c0fc">${Math.round(coldestDay.temp)}°F</span> low on ${coldestDay.date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}${trend!==null?`<br><strong style="font-weight:500">${mn} trend:</strong> ${earliestY} averaged ${Math.round(yearlyAvgHigh[earliestY].sum/yearlyAvgHigh[earliestY].count)}°F highs, ${latestY} averaged ${Math.round(yearlyAvgHigh[latestY].sum/yearlyAvgHigh[latestY].count)}°F — <span style="color:${trend>0?'#ffa94d':'#60a5fa'}">${Math.abs(trend).toFixed(1)}°F ${trend>0?'warmer':'cooler'}</span> over ${latestY-earliestY} years`:''}
+      </div>`;
+    }
 
     // Monthly rainfall chart: this year (blue) vs last year (gray) vs 10yr avg (line)
     setTimeout(()=>{
@@ -557,10 +884,28 @@ async function fetchForecastData(){
   log('ok','Dashboard',`Forecast cached: ${sources.length} sources at ${forecastTime}`);
   return true;
 }
+// Historical is expensive (extra VC calls) and doesn't change intraday, so it's persisted across page
+// loads in localStorage and only force-refetched when stale (12hr+) or the user clicks Refresh manually.
+const HIST_CACHE_KEY='wk_hist_cache',HIST_CACHE_MAX_AGE_MS=12*60*60*1000;
+function loadHistCache(){
+  try{const raw=localStorage.getItem(HIST_CACHE_KEY);if(!raw)return null;
+    const parsed=JSON.parse(raw);if(!parsed||Date.now()-parsed.ts>HIST_CACHE_MAX_AGE_MS)return null;
+    return parsed;
+  }catch(e){return null}
+}
+function saveHistCache(){try{localStorage.setItem(HIST_CACHE_KEY,JSON.stringify({hist:cachedHist,ts:Date.now()}))}catch(e){}}
+// Loads historical data ONLY at first page load: uses the localStorage cache if it's fresh (<12hr),
+// otherwise fetches once. Never called again after that — auto-refresh and settings-save never touch
+// historical, only fetchHistData() (forced) via the Historical section's own Refresh button does.
+async function loadHistDataOnce(){
+  const cached=loadHistCache();
+  if(cached){cachedHist=cached.hist;histTime=new Date(cached.ts).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+' (cached)';log('info','Historical',`Using cached data from ${histTime} — click Refresh in Historical comparison for fresh data`);return}
+  await fetchHistData();
+}
 async function fetchHistData(){
   log('info','Dashboard','Fetching historical data...');
   const keys=getKeys();
-  try{cachedHist=await fetchHistorical(userLat,userLon,keys.vc);histTime=ts();log('ok','Historical',`Cached at ${histTime}`)}catch(e){log('err','Historical','FAILED',e.message)}
+  try{cachedHist=await fetchHistorical(userLat,userLon,keys.vc);histTime=ts();log('ok','Historical',`Cached at ${histTime}`);saveHistCache()}catch(e){log('err','Historical','FAILED',e.message)}
 }
 
 // --- PER-SECTION REFRESH FUNCTIONS ---
@@ -604,7 +949,9 @@ async function refreshExtended(){
 async function refreshHistorical(){
   const done=spinBtn('ref-hist');
   await fetchHistData();
-  if(cachedHist)renderHist(cachedHist);done();
+  if(cachedHist)renderHist(cachedHist);
+  if(cachedCon)renderMetrics(); // refreshes Anomalies too, now that cachedHist is current
+  done();
 }
 function refreshRadarTiles(){
   const done=spinBtn('ref-radar');
@@ -630,47 +977,134 @@ function renderMetrics(){
   if(cachedAqi&&cachedAqi.list&&cachedAqi.list[0]){aqiVal=owmAqi(cachedAqi.list[0].main.aqi,cachedAqi.list[0].components);aqiInf=getAqiLabel(aqiVal)}
   const el=document.getElementById('metricsGrid');if(!el)return;
   el.innerHTML=`
-    <div class="metric-card"><div class="metric-label">Temperature</div><div class="metric-value">${c.temp}°F</div><div class="metric-sub">Feels like ${c.feelsLike}°F</div></div>
-    <div class="metric-card" style="${cardBg(rainLvl)}"><div class="metric-label">Rain chance</div><div class="metric-value ${rainLvl}">${maxRain}%</div><div class="metric-sub">${maxRain>=50?'Rain likely':maxRain>=20?'Rain possible':'Low chance'} (next 24h)</div></div>
-    <div class="metric-card" style="${cardBg(windLvl)}"><div class="metric-label">Wind</div><div class="metric-value ${windLvl}">${c.wind} mph</div><div class="metric-sub">${windDir(c.windDir)} · Gusts ${c.windGust} mph</div></div>
-    <div class="metric-card"><div class="metric-label">Humidity</div><div class="metric-value">${c.humidity}%</div></div>
+    <div class="metric-card metric-card-clickable" onclick="openTempDetail()"><div class="metric-label">Temperature</div><div class="metric-value">${c.temp}°F</div><div class="metric-sub">Feels like ${c.feelsLike}°F</div></div>
+    <div class="metric-card metric-card-clickable" style="${cardBg(rainLvl)}" onclick="openPrecipDetail()"><div class="metric-label">Rain chance</div><div class="metric-value ${rainLvl}">${maxRain}%</div><div class="metric-sub">${maxRain>=50?'Rain likely':maxRain>=20?'Rain possible':'Low chance'} (next 24h)</div></div>
+    <div class="metric-card metric-card-clickable" style="${cardBg(windLvl)}" onclick="openWindDetail()"><div class="metric-label">Wind</div><div class="metric-value ${windLvl}">${c.wind} mph</div><div class="metric-sub">${windDir(c.windDir)} · Gusts ${c.windGust} mph</div></div>
+    <div class="metric-card metric-card-clickable" onclick="openHumidityDetail()"><div class="metric-label">Humidity</div><div class="metric-value">${c.humidity}%</div></div>
     <div class="metric-card" style="${sa==='active'?cardBg('danger'):sa==='possible'?cardBg('warning'):cardBg('good')}"><div class="metric-label">Santa Ana</div><div class="metric-value" style="font-size:14px"><span class="sa-status ${sa==='active'?'sa-active':sa==='possible'?'sa-possible':'sa-none'}">${sa==='active'?'Active':sa==='possible'?'Possible':'None'}</span></div></div>
-    ${aqiInf?`<div class="metric-card" style="${aqiVal>150?cardBg('danger'):aqiVal>100?cardBg('warning'):cardBg('good')}"><div class="metric-label">Air quality</div><div class="metric-value" style="color:${aqiInf.c}">${aqiVal}</div><div class="metric-sub">${aqiInf.l}</div><div class="aqi-bar"><div class="aqi-marker" style="left:${Math.min(aqiVal/3,100)}%"></div></div><div class="aqi-labels"><span>Good</span><span>Moderate</span><span>Unhealthy</span><span>Hazardous</span></div></div>`:''}
+    ${aqiInf?`<div class="metric-card metric-card-clickable" style="${aqiVal>150?cardBg('danger'):aqiVal>100?cardBg('warning'):cardBg('good')}" onclick="openAqiDetail(${aqiVal})"><div class="metric-label">Air quality</div><div class="metric-value" style="color:${aqiInf.c}">${aqiVal}</div><div class="metric-sub">${aqiInf.l}</div><div class="aqi-bar"><div class="aqi-marker" style="left:${Math.min(aqiVal/3,100)}%"></div></div><div class="aqi-labels"><span>Good</span><span>Moderate</span><span>Unhealthy</span><span>Hazardous</span></div></div>`:''}
     <div class="metric-card"><div class="metric-label">Sources</div><div class="metric-value">${cachedSources.length}</div><div class="metric-sub">${cachedSources.map(s=>s.source).join(', ')}</div></div>`;
+  renderTodayTips(c,cachedCon.daily[0],sa,th);
+  renderAnomalies(c,cachedCon.daily[0],cachedHist);
+  syncTipsAnomaliesLayout();
 }
-function renderPrecipChart(){
-  const th=getThresholds(),labels=(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.map(h=>fmtH(h.time));
-  const pa=getActive('precipToggles');
-  if(charts.precip)charts.precip.destroy();
+function syncTipsAnomaliesLayout(){
+  const t=document.getElementById('todayTips'),a=document.getElementById('anomalies');
+  if(!t||!a)return;
+  const tVis=t.style.display!=='none',aVis=a.style.display!=='none';
+  t.style.gridColumn=(tVis&&!aVis)?'1 / -1':'';
+  a.style.gridColumn=(aVis&&!tVis)?'1 / -1':'';
+}
+// Rule-based tips from today's forecast — activity + what-to-wear suggestions. No new data, just
+// reads the same current/daily consensus values already on screen.
+function renderTodayTips(c,today,sa,th){
+  const el=document.getElementById('todayTips');if(!el)return;
+  const hi=today?today.tempMax:c.temp,lo=today?today.tempMin:c.temp;
+  const rain=today?Math.max(today.precip,c.precip):c.precip;
+  const wind=Math.max(c.wind,c.windGust,today?today.wind:0);
+  const tips=[];
+  if(rain>=th.rain)tips.push({icon:'☂️',text:`${rain}% chance of rain — grab an umbrella.`});
+  if(lo<=50)tips.push({icon:'🧥',text:`Lows near ${lo}°F — pack a jacket.`});
+  if(hi>=90)tips.push({icon:'🥵',text:`High near ${hi}°F — stay hydrated, limit midday sun.`});
+  if(hi-lo>=20)tips.push({icon:'👕',text:`Swinging from ${lo}° to ${hi}° — dress in layers.`});
+  if(c.humidity>=60&&hi>=75)tips.push({icon:'👔',text:`Warm and humid (${c.humidity}% humidity) — pack a spare shirt.`});
+  if(wind>=th.wind)tips.push({icon:'💨',text:`Winds up to ${wind} mph — secure loose items, an umbrella won't survive this.`});
+  if(sa==='active')tips.push({icon:'🔥',text:'Santa Ana winds active — high fire risk, avoid any outdoor flame or sparks.'});
+  else if(sa==='possible')tips.push({icon:'🔥',text:'Santa Ana conditions possible — stay alert for fire weather.'});
+  if(!tips.length&&rain<20&&wind<15&&hi>=65&&hi<=85)tips.push({icon:'☀️',text:'Mild, calm, and dry — good day to be outside: hike, bike, or the park.'});
+  if(!tips.length){el.style.display='none';return}
+  el.style.display='block';
+  el.innerHTML=`<h2 style="font-size:14px;font-weight:400;opacity:0.75;margin-bottom:10px">Today's tips</h2><div style="display:flex;flex-direction:column;gap:8px">${tips.map(t=>`<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="font-size:18px;flex-shrink:0">${t.icon}</span>${t.text}</div>`).join('')}</div>`;
+}
+// Statistical anomalies vs. the 10-year archive already fetched for Historical comparison — flags when
+// today's forecast would be a record or near-record for this time of year. Real comparisons only:
+// deliberately does NOT include earthquakes or tornadoes — earthquakes cannot be forecast by any current
+// science (a "quake risk today" indicator would just be fabricated), and tornado outlooks need a
+// dedicated feed (NOAA SPC) this app doesn't have — Orange County's tornado climatology is also
+// near-zero, so it wouldn't be a useful addition here.
+function dayOfYear(d){return Math.floor((d-new Date(d.getFullYear(),0,0))/864e5)}
+function renderAnomalies(c,today,hist){
+  const el=document.getElementById('anomalies');if(!el)return;
+  if(!hist||!hist.archive||!hist.archive.daily||!hist.archive.daily.time){el.style.display='none';return}
+  const ad=hist.archive.daily,now=new Date(),nowDoy=dayOfYear(now),WINDOW=3;
+  const highs=[],rainTotals=[],rainDayCount={n:0},winds=[];
+  (ad.time||[]).forEach((t,i)=>{
+    const dt=new Date(t+'T12:00:00'),doy=dayOfYear(dt),diff=Math.min(Math.abs(doy-nowDoy),365-Math.abs(doy-nowDoy));
+    if(diff>WINDOW)return;
+    if(ad.temperature_2m_max[i]!=null)highs.push(ad.temperature_2m_max[i]);
+    const p=ad.precipitation_sum[i]||0;rainTotals.push(p);if(p>0.01)rainDayCount.n++;
+    if(ad.wind_speed_10m_max&&ad.wind_speed_10m_max[i]!=null)winds.push(ad.wind_speed_10m_max[i]);
+  });
+  const items=[];
+  const hi=today?today.tempMax:c.temp;
+  if(highs.length>=5){
+    const histMax=Math.max(...highs),histMin=Math.min(...highs);
+    if(hi>histMax)items.push({icon:'🌡️',text:`${hi}°F would be the hottest for this time of year in the last 10 years (previous high ~${Math.round(histMax)}°F).`});
+    else if(hi<histMin)items.push({icon:'🥶',text:`${hi}°F would be the coldest for this time of year in the last 10 years (previous low ~${Math.round(histMin)}°F).`});
+  }
+  const rain=today?today.precip:c.precip;
+  if(rainTotals.length>=5){
+    const rainFreqPct=Math.round(rainDayCount.n/rainTotals.length*100);
+    if(rain>=40&&rainFreqPct<=15)items.push({icon:'🌧️',text:`Rain today would be unusual for this time of year — only ~${rainFreqPct}% of similar dates saw rain over the last 10 years.`});
+  }
+  const wind=Math.max(c.wind,c.windGust,today?today.wind:0);
+  if(winds.length>=5){
+    const histMaxWind=Math.max(...winds);
+    if(wind>histMaxWind)items.push({icon:'💨',text:`${wind} mph would be the windiest day for this time of year in the last 10 years (previous high ~${Math.round(histMaxWind)} mph).`});
+  }
+  if(!items.length){el.style.display='none';return}
+  el.style.display='block';
+  el.innerHTML=`<h2 style="font-size:14px;font-weight:400;opacity:0.75;margin-bottom:10px">⚡ Anomalies</h2><div style="display:flex;flex-direction:column;gap:8px">${items.map(t=>`<div style="display:flex;align-items:center;gap:10px;font-size:13px"><span style="font-size:18px;flex-shrink:0">${t.icon}</span>${t.text}</div>`).join('')}</div>`;
+}
+function renderPrecipChart(canvasId,toggleId,chartsKey){
+  canvasId=canvasId||'precipChart';toggleId=toggleId||'precipToggles';chartsKey=chartsKey||'precip';
+  const labels=(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.map(h=>fmtH(h.time));
+  const pa=getActive(toggleId);
+  if(charts[chartsKey])charts[chartsKey].destroy();
   const ds=[];cachedSources.forEach(s=>{if(!pa.includes(s.source))return;ds.push({label:s.source,data:s.hourly.map(h=>h.precip),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:true})});
   if(pa.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.map(h=>h.precip),borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:0,fill:false});
-  charts.precip=new Chart(document.getElementById('precipChart'),{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,max:100,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+'%',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
+  const canvas=document.getElementById(canvasId);if(!canvas)return;
+  charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,max:100,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+'%',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
 }
-function renderWindChart(){
+function renderWindChart(canvasId,toggleId,chartsKey){
+  canvasId=canvasId||'windChart';toggleId=toggleId||'windToggles';chartsKey=chartsKey||'wind';
   const th=getThresholds(),labels=(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.map(h=>fmtH(h.time));
-  const wa=getActive('windToggles');
-  if(charts.wind)charts.wind.destroy();
+  const wa=getActive(toggleId);
+  if(charts[chartsKey])charts[chartsKey].destroy();
   const ds=[];cachedSources.forEach(s=>{if(!wa.includes(s.source))return;ds.push({label:s.source,data:s.hourly.map(h=>h.wind),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:false})});
   if(wa.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.map(h=>h.wind),borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:0,fill:false});
   ds.push({label:`Threshold (${th.wind})`,data:Array(labels.length).fill(th.wind),borderColor:'#ff6b6b',borderWidth:1,borderDash:[4,4],pointRadius:0,fill:false});
-  charts.wind=new Chart(document.getElementById('windChart'),{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+' mph',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
+  const canvas=document.getElementById(canvasId);if(!canvas)return;
+  charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+' mph',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
 }
-function renderTempChart(){
+function renderTempChart(canvasId,chartsKey){
+  canvasId=canvasId||'tempChart';chartsKey=chartsKey||'temp';
   const labels=(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.map(h=>fmtH(h.time));
-  if(charts.temp)charts.temp.destroy();
+  if(charts[chartsKey])charts[chartsKey].destroy();
   const tempMin=cachedCon.hourly.map((_,i)=>{const vals=cachedSources.filter(s=>s.hourly[i]).map(s=>s.hourly[i].temp);return Math.min(...vals)});
   const tempMax=cachedCon.hourly.map((_,i)=>{const vals=cachedSources.filter(s=>s.hourly[i]).map(s=>s.hourly[i].temp);return Math.max(...vals)});
-  charts.temp=new Chart(document.getElementById('tempChart'),{type:'line',data:{labels,datasets:[
+  const canvas=document.getElementById(canvasId);if(!canvas)return;
+  charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:[
     {label:'Range max',data:tempMax,borderColor:'transparent',backgroundColor:'rgba(167,139,250,0.15)',fill:'+1',pointRadius:0,tension:0.3},
     {label:'Range min',data:tempMin,borderColor:'transparent',backgroundColor:'transparent',fill:false,pointRadius:0,tension:0.3},
     {label:'Consensus',data:cachedCon.hourly.map(h=>h.temp),borderColor:API_COLORS['Consensus'],borderWidth:3,tension:0.3,pointRadius:2,pointBackgroundColor:API_COLORS['Consensus'],fill:false}
   ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11},filter:item=>item.text==='Consensus'||item.text==='Range max'}}},scales:{y:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12}}}}});
 }
+function renderHumidityChart(canvasId,toggleId,chartsKey){
+  canvasId=canvasId||'humidityChartModal';toggleId=toggleId||'humidityTogglesModal';chartsKey=chartsKey||'humidity';
+  const labels=(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.map(h=>fmtH(h.time));
+  const ha=getActive(toggleId);
+  if(charts[chartsKey])charts[chartsKey].destroy();
+  const ds=[];cachedSources.forEach(s=>{if(!ha.includes(s.source))return;ds.push({label:s.source,data:s.hourly.map(h=>h.humidity),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:false})});
+  if(ha.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.map(h=>h.humidity),borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:0,fill:false});
+  const canvas=document.getElementById(canvasId);if(!canvas)return;
+  charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,max:100,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+'%',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
+}
 function renderOutlook(){
   const grid=document.getElementById('forecastGrid');if(!grid)return;grid.innerHTML='';
   cachedCon.daily.slice(0,7).forEach(d=>{
     const dn=new Date(d.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short'});
-    grid.innerHTML+=`<div class="day-card"><div class="day-name">${dn}</div><div style="font-size:22px">${d.icon}</div><div class="day-temp">${d.tempMax}° / ${d.tempMin}°</div><div class="day-detail">${d.precip>0?'🌧 '+d.precip+'%':'No rain'}</div><div class="day-wind">${d.wind>0?'💨 '+d.wind+' mph':'Calm'}</div></div>`;
+    grid.innerHTML+=`<div class="day-card day-card-clickable" onclick="openDayDetail('${d.date}')"><div class="day-name">${dn}</div><div style="font-size:22px">${d.icon}</div><div class="day-temp">${d.tempMax}° / ${d.tempMin}°</div><div class="day-detail">${d.precip>0?'🌧 '+d.precip+'%':'No rain'}</div><div class="day-wind">${d.wind>0?'💨 '+d.wind+' mph':'Calm'}</div></div>`;
   });
 }
 function renderDailyCharts(){
@@ -689,7 +1123,7 @@ function renderExtendedSection(){
   const longest=cachedSources.reduce((b,s)=>s.daily.length>b.length?s.daily:b,[]);
   longest.forEach(d=>{
     const dn=new Date(d.date+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
-    ext.innerHTML+=`<div class="day-card" style="padding:10px 6px"><div class="day-name" style="font-size:10px">${dn}</div><div style="font-size:18px">${d.icon||'🌤️'}</div><div class="day-temp" style="font-size:13px">${d.tempMax}°/${d.tempMin}°</div><div class="day-detail" style="font-size:10px">${d.precip>0?'🌧'+d.precip+'%':'-'}</div><div class="day-wind" style="font-size:10px">${d.wind>0?'💨'+d.wind:'-'}</div></div>`;
+    ext.innerHTML+=`<div class="day-card day-card-clickable" style="padding:10px 6px" onclick="openDayDetail('${d.date}')"><div class="day-name" style="font-size:10px">${dn}</div><div style="font-size:18px">${d.icon||'🌤️'}</div><div class="day-temp" style="font-size:13px">${d.tempMax}°/${d.tempMin}°</div><div class="day-detail" style="font-size:10px">${d.precip>0?'🌧'+d.precip+'%':'-'}</div><div class="day-wind" style="font-size:10px">${d.wind>0?'💨'+d.wind:'-'}</div></div>`;
   });
   renderExtChart(cachedSources);
 }
@@ -698,6 +1132,10 @@ function renderExtendedSection(){
 function render(sources,con,aqiData,hist){
   const th=getThresholds();
   let html=`
+  <div class="two-col" style="margin-bottom:16px">
+    <div class="section glass" id="todayTips" style="display:none;margin-bottom:0"></div>
+    <div class="section glass" id="anomalies" style="display:none;margin-bottom:0"></div>
+  </div>
   <div class="section-header"><h2 style="font-size:16px;font-weight:400">Current conditions</h2><div><button class="refresh-btn" id="ref-current" onclick="refreshCurrent()"><span class="refresh-icon">↻</span> Refresh</button><span class="last-updated">${forecastTime||''}</span></div></div>
   <div class="metrics" id="metricsGrid"></div>
   <div class="two-col">
@@ -733,7 +1171,8 @@ function render(sources,con,aqiData,hist){
     <div class="section glass"><h2>7-day wind</h2><div class="section-sub">Daily max wind speed</div><div class="chart-container"><canvas id="windDailyChart"></canvas></div></div>
   </div>
   <div class="section glass"><div class="section-header"><h2>Extended forecast — 15 days</h2><button class="refresh-btn" id="ref-extended" onclick="refreshExtended()"><span class="refresh-icon">↻</span> Refresh</button></div><div class="section-sub">Longer range from Visual Crossing & Open-Meteo<span class="last-updated">${forecastTime||''}</span></div><div class="extended-grid" id="extendedGrid"></div></div>
-  <div class="section glass"><h2>Extended temperature & rain</h2><div class="section-sub">15-day trend across sources</div><div class="chart-container" style="height:320px"><canvas id="extChart"></canvas></div></div>
+  <div class="section glass"><h2>Extended temperature</h2><div class="section-sub">15-day high forecast by source</div><div class="chart-container" style="height:280px"><canvas id="extTempChart"></canvas></div></div>
+  <div class="section glass"><h2>Extended rain chance</h2><div class="section-sub">15-day rain probability by source</div><div class="chart-container" style="height:280px"><canvas id="extRainChart"></canvas></div></div>
   <div class="section glass" style="border-top:2px solid rgba(255,255,255,0.15)"><div class="section-header"><h2>Historical comparison</h2><button class="refresh-btn" id="ref-hist" onclick="refreshHistorical()"><span class="refresh-icon">↻</span> Refresh</button></div><div class="section-sub">This month vs last year vs 10-year average<span class="last-updated">${histTime||''}</span></div><div id="histContent" style="opacity:0.7;font-size:14px">Loading historical data...</div></div>
   <div class="section glass"><h2>Monthly rainfall comparison</h2><div class="section-sub">This year (blue) vs last year (gray) vs 10-year average (line)</div><div class="chart-container" style="height:300px"><canvas id="monthlyChart"></canvas></div></div>
   <div class="section glass"><h2>Temperature: this year vs last year</h2><div class="section-sub">Daily highs this month</div><div class="chart-container" style="height:300px"><canvas id="histTempChart"></canvas></div></div>`;
@@ -764,7 +1203,7 @@ async function fetchAllWeather(){
   errorCount=0;const badge=document.getElementById('debugBadge');if(badge)badge.remove();
   document.getElementById('debugPanel').style.display='none';
   const ok=await fetchForecastData();
-  await fetchHistData();
+  await loadHistDataOnce();
   if(!ok){document.getElementById('mainContent').innerHTML='<div class="loading">No data. Check API keys in Settings.</div>';return}
   render(cachedSources,cachedCon,cachedAqi,cachedHist);
 }
@@ -773,6 +1212,13 @@ function init(){
   ['vc','owm','tio'].forEach(k=>{const v=localStorage.getItem('wk_'+k);if(v)document.getElementById('key'+k.toUpperCase()).value=v});
   const rt=localStorage.getItem('wk_rain_th'),wt=localStorage.getItem('wk_wind_th');
   if(rt)document.getElementById('rainThreshold').value=rt;if(wt)document.getElementById('windThreshold').value=wt;
+  populateAutoRefreshSelects();
+  Object.keys(AUTO_REFRESH_META).forEach(p=>{
+    const savedInterval=parseInt(localStorage.getItem('wk_autorefresh_'+p))||0;
+    document.getElementById('auto'+p.toUpperCase()).value=savedInterval;
+    startAutoRefreshForSource(p,savedInterval);
+  });
+  updateAllAutoRefreshEstimates();
   updateStatusBadges(getKeys());if('Notification' in window&&Notification.permission==='granted')updateNotifStatus();
   // Use saved location from localStorage if available — skip geolocation prompt
   const savedLat=localStorage.getItem('wk_lat'),savedLon=localStorage.getItem('wk_lon'),savedCity=localStorage.getItem('wk_city');
