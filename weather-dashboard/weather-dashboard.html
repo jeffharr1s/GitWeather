@@ -273,9 +273,8 @@ function log(level,source,msg,detail){
       if(!badge){badge=document.createElement('span');badge.id='debugBadge';badge.className='debug-badge';btn.appendChild(badge)}
       badge.textContent=errorCount;
     }
-    // Auto-open debug panel on errors
-    const panel=document.getElementById('debugPanel');
-    if(panel)panel.style.display='block';
+    // Deliberately does NOT auto-open the debug panel — the badge count above is the passive
+    // notification; opening the panel is a click-to-view action only (toggleDebug()).
   }
 }
 function toggleDebug(){document.getElementById('debugPanel').style.display=document.getElementById('debugPanel').style.display==='none'?'block':'none'}
@@ -363,6 +362,64 @@ function openHumidityDetail(){
   document.getElementById('dayModalBackdrop').classList.add('active');
   buildToggles('humidityTogglesModal',cachedSources,()=>renderHumidityChart());
   renderHumidityChart();
+}
+
+// --- SANTA ANA / LOCATION DETAIL (map thumbnail + change ZIP) ---
+let locationPreviewMap=null;
+function santaAnaBlurb(){
+  let status='Unknown yet — waiting on current conditions.';
+  if(cachedCon){const c=cachedCon.current,sa=detectSantaAna(c.wind,c.windDir,c.humidity,c.windGust);status=sa==='active'?'Active':sa==='possible'?'Possible':'None right now'}
+  return`<strong>Current status: ${status}.</strong> Santa Ana winds are dry, warm offshore winds from the NE — combined with low humidity and strong gusts, they sharply raise wildfire risk. This app flags "Possible" when wind direction plus either gusts or dryness match, "Active" when both do.`;
+}
+function openLocationDetail(){
+  document.getElementById('dayModalContent').innerHTML=`
+    <h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Santa Ana &amp; location</h3>
+    <div style="opacity:0.6;font-size:13px;margin-bottom:14px">Current: ${document.getElementById('locationDisplay').textContent}</div>
+    <div id="locationPreviewMap" style="height:200px;border-radius:12px;overflow:hidden;margin-bottom:16px"></div>
+    <div style="font-size:13px;line-height:1.6;opacity:0.85;margin-bottom:18px">${santaAnaBlurb()}</div>
+    <div style="padding-top:14px;border-top:1px solid rgba(255,255,255,0.1)">
+      <div style="font-size:12px;opacity:0.6;margin-bottom:8px">Change location — enter a ZIP code and everything on the dashboard reloads for that area:</div>
+      <div style="display:flex;gap:8px">
+        <input type="text" id="zipInput" placeholder="e.g. 90802" style="flex:1;padding:8px 12px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.15);border-radius:8px;color:#fff;font-size:13px" onkeydown="if(event.key==='Enter')submitZipChange()">
+        <button class="btn btn-primary" onclick="submitZipChange()">Go</button>
+      </div>
+      <div id="zipStatus" style="font-size:12px;opacity:0.7;margin-top:8px;min-height:16px"></div>
+    </div>`;
+  document.getElementById('dayModalBackdrop').classList.add('active');
+  setTimeout(()=>{
+    if(locationPreviewMap){locationPreviewMap.remove();locationPreviewMap=null}
+    locationPreviewMap=L.map('locationPreviewMap',{zoomControl:false,scrollWheelZoom:false,dragging:false,attributionControl:false}).setView([userLat,userLon],10);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:18}).addTo(locationPreviewMap);
+    L.marker([userLat,userLon]).addTo(locationPreviewMap);
+  },50);
+}
+async function lookupZip(zip){
+  const r=await fetch(`https://nominatim.openstreetmap.org/search?postalcode=${encodeURIComponent(zip)}&country=US&format=json&limit=1`);
+  const results=await r.json();
+  if(!results.length)throw new Error('ZIP code not found');
+  const lat=parseFloat(results[0].lat).toFixed(4),lon=parseFloat(results[0].lon).toFixed(4);
+  let city=`Location (${lat}, ${lon})`;
+  try{const rg=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`);const g=await rg.json();city=(g.address.city||g.address.town||g.address.village||'Location')+` (${zip})`}catch(e){}
+  return{lat,lon,city};
+}
+async function submitZipChange(){
+  const zip=document.getElementById('zipInput').value.trim(),status=document.getElementById('zipStatus');
+  if(!zip){status.textContent='Enter a ZIP code first.';return}
+  status.textContent='Looking up…';
+  try{
+    const{lat,lon,city}=await lookupZip(zip);
+    status.textContent=`Found: ${city}. Loading weather…`;
+    await changeLocation(lat,lon,city);
+  }catch(e){status.textContent="Couldn't find that ZIP code — try again."}
+}
+async function changeLocation(lat,lon,cityLabel){
+  userLat=lat;userLon=lon;
+  localStorage.setItem('wk_lat',lat);localStorage.setItem('wk_lon',lon);localStorage.setItem('wk_city',cityLabel);
+  localStorage.removeItem(HIST_CACHE_KEY); // historical archive is location-specific — old cache would be wrong here
+  document.getElementById('locationDisplay').textContent=cityLabel;
+  closeModal();
+  cachedSources=[];cachedCon=null;cachedHist=null;cachedAqi=null;cachedAqiForecast=null;
+  await fetchAllWeather(); // full reload is correct here — every data point on the page is location-dependent
 }
 
 // --- AIR QUALITY & UV DETAIL ---
@@ -679,7 +736,7 @@ function initRadar(){
   radarMap=L.map('radarMap',{zoomControl:true,scrollWheelZoom:false}).setView([userLat,userLon],9);
   L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'OpenStreetMap, CartoDB',maxZoom:18}).addTo(radarMap);
   L.circle([userLat,userLon],{radius:80467,color:'rgba(96,165,250,0.4)',fillColor:'rgba(96,165,250,0.08)',fillOpacity:0.3,weight:1}).addTo(radarMap);
-  L.marker([userLat,userLon]).addTo(radarMap).bindPopup('Orange, CA');
+  L.marker([userLat,userLon]).addTo(radarMap).bindPopup(document.getElementById('locationDisplay').textContent);
   setRadarLayer('precipitation_new');
 }
 function resetRadar(){if(radarMap)radarMap.setView([userLat,userLon],9,{animate:true})}
@@ -981,9 +1038,9 @@ function renderMetrics(){
     <div class="metric-card metric-card-clickable" style="${cardBg(rainLvl)}" onclick="openPrecipDetail()"><div class="metric-label">Rain chance</div><div class="metric-value ${rainLvl}">${maxRain}%</div><div class="metric-sub">${maxRain>=50?'Rain likely':maxRain>=20?'Rain possible':'Low chance'} (next 24h)</div></div>
     <div class="metric-card metric-card-clickable" style="${cardBg(windLvl)}" onclick="openWindDetail()"><div class="metric-label">Wind</div><div class="metric-value ${windLvl}">${c.wind} mph</div><div class="metric-sub">${windDir(c.windDir)} · Gusts ${c.windGust} mph</div></div>
     <div class="metric-card metric-card-clickable" onclick="openHumidityDetail()"><div class="metric-label">Humidity</div><div class="metric-value">${c.humidity}%</div></div>
-    <div class="metric-card" style="${sa==='active'?cardBg('danger'):sa==='possible'?cardBg('warning'):cardBg('good')}"><div class="metric-label">Santa Ana</div><div class="metric-value" style="font-size:14px"><span class="sa-status ${sa==='active'?'sa-active':sa==='possible'?'sa-possible':'sa-none'}">${sa==='active'?'Active':sa==='possible'?'Possible':'None'}</span></div></div>
     ${aqiInf?`<div class="metric-card metric-card-clickable" style="${aqiVal>150?cardBg('danger'):aqiVal>100?cardBg('warning'):cardBg('good')}" onclick="openAqiDetail(${aqiVal})"><div class="metric-label">Air quality</div><div class="metric-value" style="color:${aqiInf.c}">${aqiVal}</div><div class="metric-sub">${aqiInf.l}</div><div class="aqi-bar"><div class="aqi-marker" style="left:${Math.min(aqiVal/3,100)}%"></div></div><div class="aqi-labels"><span>Good</span><span>Moderate</span><span>Unhealthy</span><span>Hazardous</span></div></div>`:''}
-    <div class="metric-card"><div class="metric-label">Sources</div><div class="metric-value">${cachedSources.length}</div><div class="metric-sub">${cachedSources.map(s=>s.source).join(', ')}</div></div>`;
+    <div class="metric-card metric-card-clickable" style="${sa==='active'?cardBg('danger'):sa==='possible'?cardBg('warning'):cardBg('good')}" onclick="openLocationDetail()"><div class="metric-label">Santa Ana</div><div class="metric-value" style="font-size:14px"><span class="sa-status ${sa==='active'?'sa-active':sa==='possible'?'sa-possible':'sa-none'}">${sa==='active'?'Active':sa==='possible'?'Possible':'None'}</span></div></div>
+    <div class="metric-card metric-card-clickable" onclick="toggleSettings()"><div class="metric-label">Sources</div><div class="metric-value">${cachedSources.length}</div><div class="metric-sub">${cachedSources.map(s=>s.source).join(', ')}</div></div>`;
   renderTodayTips(c,cachedCon.daily[0],sa,th);
   renderAnomalies(c,cachedCon.daily[0],cachedHist);
   syncTipsAnomaliesLayout();
