@@ -199,7 +199,15 @@ h1{font-size:24px;font-weight:300;letter-spacing:-0.5px}
 <h3 style="margin-top:16px;">Notification thresholds</h3>
 <div class="key-row"><label>Rain alert if >=</label><input type="number" id="rainThreshold" value="20" min="1" max="100" style="max-width:80px;"><span style="font-size:12px;opacity:0.5;">% chance</span></div>
 <div class="key-row"><label>Wind alert if >=</label><input type="number" id="windThreshold" value="25" min="1" max="100" style="max-width:80px;"><span style="font-size:12px;opacity:0.5;">mph</span></div>
-<button class="btn btn-primary" onclick="saveKeysAndRefresh()">Save & refresh</button>
+<h3 style="margin-top:16px;">Push notifications (optional)</h3>
+<div class="section-sub" style="margin:-2px 0 10px 0;">Get Santa Ana / rain / wind alerts pushed to your phone. These call Pushover/Telegram directly from this page — there's no server, so alerts only fire while this tab is open and auto-refreshing. Keys are stored locally only.</div>
+<div class="key-row"><label>Pushover user key</label><input type="text" id="keyPushoverUser" placeholder="Your Pushover user key"></div>
+<div class="key-row"><label>Pushover app token</label><input type="text" id="keyPushoverToken" placeholder="Your Pushover app token"><a class="get-key-link" href="https://pushover.net/apps/build" target="_blank" rel="noopener">Get app token ↗</a></div>
+<button class="btn" onclick="testPushover()">Send test (Pushover)</button>
+<div class="key-row" style="margin-top:10px;"><label>Telegram bot token</label><input type="text" id="keyTgToken" placeholder="From @BotFather"></div>
+<div class="key-row"><label>Telegram chat ID</label><input type="text" id="keyTgChat" placeholder="From @userinfobot"></div>
+<button class="btn" onclick="testTelegram()">Send test (Telegram)</button>
+<button class="btn btn-primary" style="margin-top:16px;" onclick="saveKeysAndRefresh()">Save & refresh</button>
 <div class="notif-status" id="notifStatus"></div>
 </div>
 <div class="debug-panel glass" id="debugPanel" style="display:none"><div class="debug-header"><span>Debug log</span><button class="refresh-btn" id="copyLogBtn" onclick="copyDebugLog()">📋 Copy log</button></div><div id="debugLog"></div></div>
@@ -220,7 +228,7 @@ let userLat=DEFAULT_LAT,userLon=DEFAULT_LON;
 let notificationsEnabled=false,notifiedRain=false,notifiedWind=false;
 const debugLog=[];
 // Cached data — fetch once, refresh manually
-let cachedSources=[],cachedCon=null,cachedAqi=null,cachedHist=null,cachedUV=[],cachedAqiForecast=null;
+let cachedSources=[],cachedCon=null,cachedAqi=null,cachedHist=null,cachedUV=[],cachedCloud=[],cachedAqiForecast=null;
 let forecastTime=null,histTime=null;
 function ts(){return new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}
 
@@ -434,6 +442,8 @@ async function changeLocation(lat,lon,cityLabel){
   if(document.getElementById('metricsGrid')){
     renderMetrics();renderPrecipChart();renderWindChart();renderTempChart();renderOutlook();renderDailyCharts();renderExtendedSection();
     renderHist(cachedHist);
+    renderTides(); // nearest tide station depends on location, so re-pick it
+    renderSkyTonight(); // planet positions & cloud outlook are also location-dependent
     if(radarMap){radarMap.setView([lat,lon],9,{animate:true});if(radarMarker){radarMarker.setLatLng([lat,lon]).setPopupContent(cityLabel)}if(radarCircle)radarCircle.setLatLng([lat,lon])}
     log('ok','Dashboard',`Location changed to ${cityLabel} — updated in place`);
   }else{
@@ -451,6 +461,266 @@ function uvExplain(label){
   const m={'Low':'Minimal sun protection needed for most skin types.','Moderate':'Wear sunscreen (SPF 30+), sunglasses, and a hat for extended time outside.','High':'Sunscreen, hat, and shade recommended, especially 10am–4pm.','Very High':'Extra protection needed — sunscreen, protective clothing, and shade during midday.','Extreme':'Unprotected skin can burn quickly — avoid the sun 10am–4pm if possible.'};
   return m[label]||'';
 }
+// Identifies which pollutant is actually driving the current AQI reading, using OWM's raw
+// component concentrations (µg/m³) rather than just the aggregate index. Each pollutant is scored
+// as (measured value / rough health-guideline threshold) so they can be compared on one scale, and
+// whichever ratio is highest is treated as dominant. That's what lets us say *why* the air is bad,
+// not just *that* it's bad.
+const POLLUTANT_INFO={
+  pm2_5:{name:'Fine particulate matter (PM2.5)',threshold:15,cause:'Usually wildfire or fireplace smoke, vehicle exhaust, or industrial emissions — the most common driver of bad AQI days in Southern California, especially during fire season.',tips:'Keep windows closed, run an air purifier (HEPA) or your HVAC on recirculate, skip strenuous outdoor exercise, and wear an N95 mask if you must be outside for long.'},
+  pm10:{name:'Coarse particulate matter (PM10)',threshold:45,cause:'Wind-blown dust, construction activity, pollen, or dry soil — more common on windy days or near disturbed ground.',tips:'Close windows, run a HEPA filter indoors, and wear a mask if working outdoors in dusty conditions.'},
+  o3:{name:'Ground-level ozone',threshold:100,cause:'Forms when vehicle and industrial emissions react with sunlight and heat — it builds through the day and peaks on hot, sunny, low-wind afternoons.',tips:'Shift outdoor exercise to early morning or evening when ozone is lowest, and avoid heavy exertion outside between roughly noon and 6pm.'},
+  no2:{name:'Nitrogen dioxide (NO2)',threshold:25,cause:'Mostly vehicle traffic and combustion — levels are typically highest near busy roads and during rush hour.',tips:'Avoid exercising right next to busy roads, and ventilate your home away from traffic-facing windows if possible.'},
+  so2:{name:'Sulfur dioxide (SO2)',threshold:40,cause:'Industrial or power-plant emissions burning fuels containing sulfur.',tips:'Limit time outdoors near industrial areas; sensitive individuals (asthma) should be especially cautious.'}
+};
+function aqiCauseAndTips(components){
+  if(!components)return null;
+  let best=null,bestRatio=0;
+  for(const key of Object.keys(POLLUTANT_INFO)){
+    const val=components[key];if(val==null)continue;
+    const ratio=val/POLLUTANT_INFO[key].threshold;
+    if(ratio>bestRatio){bestRatio=ratio;best=key}
+  }
+  if(!best||bestRatio<0.5)return null; // nothing meaningfully elevated — don't overclaim a "cause"
+  return {label:POLLUTANT_INFO[best].name,...POLLUTANT_INFO[best]};
+}
+// --- MOON PHASE (pure calculation, no API/key needed) ---
+// Age-based lunar phase: days elapsed since a known new moon, modulo the synodic month
+// (29.53058867 days — the average time between new moons, slightly longer than the moon's actual
+// orbital period because Earth is also moving around the sun). Accurate to well within a day, which
+// is plenty for "what phase is it tonight" — real ephemeris data would be overkill here.
+const SYNODIC_MONTH=29.53058867;
+const KNOWN_NEW_MOON=Date.UTC(2000,0,6,18,14,0); // Jan 6, 2000 18:14 UTC — a reference new moon
+function moonPhaseInfo(date=new Date()){
+  const days=(date.getTime()-KNOWN_NEW_MOON)/86400000;
+  let age=days%SYNODIC_MONTH;if(age<0)age+=SYNODIC_MONTH;
+  const illumination=Math.round((1-Math.cos(2*Math.PI*age/SYNODIC_MONTH))/2*100);
+  let phase,icon;
+  if(age<1.84566){phase='New Moon';icon='🌑'}
+  else if(age<5.53699){phase='Waxing Crescent';icon='🌒'}
+  else if(age<9.22831){phase='First Quarter';icon='🌓'}
+  else if(age<12.91963){phase='Waxing Gibbous';icon='🌔'}
+  else if(age<16.61096){phase='Full Moon';icon='🌕'}
+  else if(age<20.30228){phase='Waning Gibbous';icon='🌖'}
+  else if(age<23.99361){phase='Last Quarter';icon='🌗'}
+  else if(age<27.68493){phase='Waning Crescent';icon='🌘'}
+  else{phase='New Moon';icon='🌑'}
+  return{age,illumination,phase,icon}
+}
+function nextFullMoon(from=new Date()){
+  const nowT=from.getTime(),k=Math.floor((nowT-KNOWN_NEW_MOON)/(SYNODIC_MONTH*86400000));
+  for(let i=-1;i<=2;i++){
+    const full=KNOWN_NEW_MOON+(k+i)*SYNODIC_MONTH*86400000+(SYNODIC_MONTH/2)*86400000;
+    if(full>=nowT)return new Date(full);
+  }
+}
+// Renders the moon's actual illuminated shape rather than relying on an emoji glyph (which varies
+// in fidelity across fonts/platforms). k=illuminated fraction (0=new,1=full). Geometry: an outer
+// semicircle arc (always the "waxing-reference" right edge) plus an inner ellipse arc whose
+// horizontal radius is r*|2k-1| — that single term is what makes the terminator a thin crescent
+// near new/full and a nearly-straight line at the quarters. Waning phases just mirror it horizontally
+// (real moon terminators sweep the opposite direction once past full).
+function moonSvg(k,waxing,size){
+  const r=size/2-3,cx=size/2,cy=size/2;
+  const rx=r*Math.abs(2*k-1),sweep=k<0.5?0:1;
+  const path=`M${cx},${cy-r} A${r},${r} 0 0 1 ${cx},${cy+r} A${rx},${r} 0 0 ${sweep} ${cx},${cy-r}`;
+  return`<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="#1a1f35"/>
+    <g ${waxing?'':`transform="translate(${size},0) scale(-1,1)"`}><path d="${path}" fill="#f4f1de"/></g>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.2)"/>
+  </svg>`;
+}
+function phaseExplain(phase){
+  const m={
+    'New Moon':'Not visible — the Moon is between Earth and the Sun.',
+    'Waxing Crescent':'Less than half lit, and getting fuller each night (waxing = growing).',
+    'First Quarter':'Exactly half lit, still growing. Rises around midday, sets around midnight.',
+    'Waxing Gibbous':'More than half lit, growing toward full (gibbous = more than half, less than full).',
+    'Full Moon':'Fully lit. Rises around sunset, sets around sunrise — up all night.',
+    'Waning Gibbous':'More than half lit, shrinking after full (waning = shrinking).',
+    'Last Quarter':'Exactly half lit, still shrinking. Rises around midnight, sets around midday.',
+    'Waning Crescent':'Less than half lit, shrinking toward new.'
+  };
+  return m[phase]||'';
+}
+function renderMoonPhase(){
+  const el=document.getElementById('moonPhaseContent');if(!el)return;
+  const m=moonPhaseInfo(),nf=nextFullMoon(),daysUntil=Math.round((nf-new Date())/86400000);
+  const waxing=m.age<SYNODIC_MONTH/2;
+  el.innerHTML=`<div style="display:flex;align-items:center;gap:16px;margin-bottom:10px">
+      <div>${moonSvg(m.illumination/100,waxing,72)}</div>
+      <div><div style="font-weight:500;font-size:16px">${m.phase}</div><div style="font-size:12px;opacity:0.6">${m.illumination}% illuminated</div></div>
+    </div>
+    <div style="font-size:13px;line-height:1.6;opacity:0.85;margin-bottom:10px">${phaseExplain(m.phase)}</div>
+    <div style="font-size:13px;line-height:1.6;opacity:0.85">Next full moon: <strong>${nf.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</strong> (${daysUntil} day${daysUntil===1?'':'s'} away)</div>`;
+}
+
+// --- TIDES (NOAA CO-OPS — free, no key, US coastal stations only) ---
+// No station-lookup API exists for "nearest to a point", so this is a small hardcoded list of major
+// coastal stations spanning the US coastline; we just pick whichever is geographically closest to
+// the dashboard's current location. Inland locations will still get a result — just a far-away one,
+// labeled with its distance so it's clear it's an estimate, not "your" tide.
+const TIDE_STATIONS=[
+  {id:'9418767',name:'Eureka, CA',lat:40.7666,lon:-124.2166},
+  {id:'9414290',name:'San Francisco, CA',lat:37.8063,lon:-122.4659},
+  {id:'9413450',name:'Monterey, CA',lat:36.6050,lon:-121.8886},
+  {id:'9412110',name:'Port San Luis, CA',lat:35.1697,lon:-120.7600},
+  {id:'9411340',name:'Santa Barbara, CA',lat:34.4083,lon:-119.6889},
+  {id:'9410660',name:'Los Angeles, CA',lat:33.7200,lon:-118.2717},
+  {id:'9410580',name:'Newport Bay, CA',lat:33.6058,lon:-117.8828},
+  {id:'9410170',name:'San Diego, CA',lat:32.7142,lon:-117.1736},
+  {id:'9439040',name:'Astoria, OR',lat:46.2072,lon:-123.7683},
+  {id:'9447130',name:'Seattle, WA',lat:47.6026,lon:-122.3393},
+  {id:'8771450',name:'Galveston, TX',lat:29.3103,lon:-94.7933},
+  {id:'8729840',name:'Pensacola, FL',lat:30.4044,lon:-87.2113},
+  {id:'8724580',name:'Key West, FL',lat:24.5557,lon:-81.8079},
+  {id:'8723214',name:'Miami, FL',lat:25.7692,lon:-80.1300},
+  {id:'8665530',name:'Charleston, SC',lat:32.7817,lon:-79.9250},
+  {id:'8638610',name:'Sewells Point, VA',lat:36.9467,lon:-76.3300},
+  {id:'8534720',name:'Atlantic City, NJ',lat:39.3556,lon:-74.4189},
+  {id:'8518750',name:'The Battery, NY',lat:40.7006,lon:-74.0142},
+  {id:'8443970',name:'Boston, MA',lat:42.3548,lon:-71.0503},
+  {id:'8418150',name:'Portland, ME',lat:43.6561,lon:-70.2461}
+];
+function haversineMi(lat1,lon1,lat2,lon2){
+  const R=3958.8,toRad=d=>d*Math.PI/180;
+  const dLat=toRad(lat2-lat1),dLon=toRad(lon2-lon1);
+  const a=Math.sin(dLat/2)**2+Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function nearestTideStation(lat,lon){
+  let best=null,bestD=Infinity;
+  TIDE_STATIONS.forEach(s=>{const d=haversineMi(lat,lon,s.lat,s.lon);if(d<bestD){bestD=d;best=s}});
+  return{station:best,distanceMi:Math.round(bestD)};
+}
+async function fetchTides(stationId){
+  const now=new Date(),end=new Date(now.getTime()+2*86400000);
+  const ymd=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+  const url=`https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&application=weather-dashboard&begin_date=${ymd(now)}&end_date=${ymd(end)}&datum=MLLW&station=${stationId}&time_zone=lst_ldt&units=english&interval=hilo&format=json`;
+  log('info','NOAA Tides','Fetching predictions');
+  const r=await fetch(url);
+  if(!r.ok)throw new Error(`HTTP ${r.status}`);
+  const data=await r.json();
+  if(data.error)throw new Error(data.error.message||'NOAA error');
+  return data.predictions||[];
+}
+async function renderTides(){
+  const labelEl=document.getElementById('tideStationLabel'),el=document.getElementById('tideContent');
+  if(!el)return;
+  const{station,distanceMi}=nearestTideStation(userLat,userLon);
+  labelEl.textContent=`Nearest coastal station: ${station.name} (${distanceMi} mi away)`;
+  el.innerHTML='<div style="opacity:0.6;font-size:13px">Loading tide predictions…</div>';
+  try{
+    const preds=await fetchTides(station.id);
+    const now=new Date();
+    const upcoming=preds.map(p=>({time:new Date(p.t.replace(' ','T')),type:p.type==='H'?'High':'Low',height:parseFloat(p.v)})).filter(p=>p.time>=now).slice(0,4);
+    if(!upcoming.length){el.innerHTML='<div style="font-size:13px;opacity:0.6">No upcoming tide data.</div>';return}
+    el.innerHTML=upcoming.map(p=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.06)"><div style="font-weight:500">${p.type} tide</div><div style="opacity:0.8">${p.time.toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'})}</div><div style="opacity:0.6">${p.height.toFixed(1)} ft</div></div>`).join('');
+    log('ok','NOAA Tides',`Got ${preds.length} predictions for ${station.name}`);
+  }catch(e){
+    el.innerHTML=`<div style="font-size:13px;color:#ff6b6b">Couldn't load tides: ${e.message}</div>`;
+    log('err','NOAA Tides','Failed',e.message);
+  }
+}
+// --- TONIGHT'S SKY: naked-eye planets, meteor showers, viewing conditions ---
+// Planet positions use Paul Schlyter's well-known low-precision method (public domain,
+// https://stjarnhimlen.se/comp/ppcomp.html): simple Keplerian elements + a Kepler-equation solve,
+// good to roughly 1° for the five naked-eye planets — plenty for "is it up, and roughly where,"
+// and it needs no API/key, so it works even fully offline.
+function normDeg(x){x=x%360;return x<0?x+360:x}
+const skyRad=d=>d*Math.PI/180,skyDeg=r=>r*180/Math.PI;
+function planetElements(d){
+  return{
+    Sun:{N:0,i:0,w:normDeg(282.9404+4.70935e-5*d),a:1,e:0.016709-1.151e-9*d,M:normDeg(356.0470+0.9856002585*d)},
+    Mercury:{N:normDeg(48.3313+3.24587e-5*d),i:7.0047+5.00e-8*d,w:normDeg(29.1241+1.01444e-5*d),a:0.387098,e:0.205635+5.59e-10*d,M:normDeg(168.6562+4.0923344368*d)},
+    Venus:{N:normDeg(76.6799+2.46590e-5*d),i:3.3946+2.75e-8*d,w:normDeg(54.8910+1.38374e-5*d),a:0.723330,e:0.006773-1.302e-9*d,M:normDeg(48.0052+1.6021302244*d)},
+    Mars:{N:normDeg(49.5574+2.11081e-5*d),i:1.8497-1.78e-8*d,w:normDeg(286.5016+2.92961e-5*d),a:1.523688,e:0.093405+2.516e-9*d,M:normDeg(18.6021+0.5240207766*d)},
+    Jupiter:{N:normDeg(100.4542+2.76854e-5*d),i:1.3030-1.557e-7*d,w:normDeg(273.8777+1.64505e-5*d),a:5.20256,e:0.048498+4.469e-9*d,M:normDeg(19.8950+0.0830853001*d)},
+    Saturn:{N:normDeg(113.6634+2.38980e-5*d),i:2.4886-1.081e-7*d,w:normDeg(339.3939+2.97661e-5*d),a:9.55475,e:0.055546-9.499e-9*d,M:normDeg(316.9670+0.0334442282*d)}
+  };
+}
+function keplerE(M,e){
+  let E=M+(180/Math.PI)*e*Math.sin(skyRad(M))*(1+e*Math.cos(skyRad(M)));
+  for(let i=0;i<6;i++)E-=(E-(180/Math.PI)*e*Math.sin(skyRad(E))-M)/(1-e*Math.cos(skyRad(E)));
+  return E;
+}
+function heliocentric(el){
+  const E=keplerE(el.M,el.e);
+  const xv=el.a*(Math.cos(skyRad(E))-el.e),yv=el.a*(Math.sqrt(1-el.e*el.e)*Math.sin(skyRad(E)));
+  const v=skyDeg(Math.atan2(yv,xv)),r=Math.sqrt(xv*xv+yv*yv),vw=skyRad(v+el.w);
+  return{
+    xh:r*(Math.cos(skyRad(el.N))*Math.cos(vw)-Math.sin(skyRad(el.N))*Math.sin(vw)*Math.cos(skyRad(el.i))),
+    yh:r*(Math.sin(skyRad(el.N))*Math.cos(vw)+Math.cos(skyRad(el.N))*Math.sin(vw)*Math.cos(skyRad(el.i))),
+    zh:r*(Math.sin(vw)*Math.sin(skyRad(el.i)))
+  };
+}
+function compassDir(az){return['N','NE','E','SE','S','SW','W','NW'][Math.round(normDeg(az)/45)%8]}
+function altDesc(alt){if(alt<15)return'low near the horizon';if(alt<45)return'partway up the sky';if(alt<75)return'high in the sky';return'nearly overhead'}
+function visiblePlanetsTonight(lat,lon,date){
+  // Evaluated at a fixed ~9pm local clock time as a representative "tonight" viewing moment —
+  // good enough to say what's up without needing real sunset/dark-sky timing.
+  const evalTime=new Date(date);evalTime.setHours(21,0,0,0);
+  const d=(evalTime.getTime()-Date.UTC(2000,0,1))/86400000;
+  const el=planetElements(d);
+  const sun=heliocentric(el.Sun); // Sun's own elements give its geocentric position directly (= -Earth's heliocentric position)
+  const ecl=23.4406-3.563e-7*d;
+  const ls=normDeg(el.Sun.M+el.Sun.w);
+  const ut=evalTime.getUTCHours()+evalTime.getUTCMinutes()/60+evalTime.getUTCSeconds()/3600;
+  const lst=normDeg(normDeg(ls+180)+ut*15+parseFloat(lon));
+  return['Mercury','Venus','Mars','Jupiter','Saturn'].map(name=>{
+    const p=heliocentric(el[name]);
+    const xg=p.xh+sun.xh,yg=p.yh+sun.yh,zg=p.zh;
+    const yeq=yg*Math.cos(skyRad(ecl))-zg*Math.sin(skyRad(ecl)),zeq=yg*Math.sin(skyRad(ecl))+zg*Math.cos(skyRad(ecl));
+    const ra=normDeg(skyDeg(Math.atan2(yeq,xg))),dec=skyDeg(Math.atan2(zeq,Math.sqrt(xg*xg+yeq*yeq)));
+    const ha=normDeg(lst-ra),latR=parseFloat(lat);
+    const alt=skyDeg(Math.asin(Math.sin(skyRad(latR))*Math.sin(skyRad(dec))+Math.cos(skyRad(latR))*Math.cos(skyRad(dec))*Math.cos(skyRad(ha))));
+    const az=normDeg(skyDeg(Math.atan2(Math.sin(skyRad(ha)),Math.cos(skyRad(ha))*Math.sin(skyRad(latR))-Math.tan(skyRad(dec))*Math.cos(skyRad(latR))))+180);
+    return{name,alt,az};
+  }).filter(p=>p.alt>5).sort((a,b)=>b.alt-a.alt);
+}
+// Major annual meteor showers with approximate peak dates (civil calendar, not precise UTC minute —
+// fine for "worth going outside this week" granularity).
+const METEOR_SHOWERS=[
+  {name:'Quadrantids',month:0,day:3},{name:'Lyrids',month:3,day:22},{name:'Eta Aquariids',month:4,day:5},
+  {name:'Perseids',month:7,day:12},{name:'Orionids',month:9,day:21},{name:'Leonids',month:10,day:17},
+  {name:'Geminids',month:11,day:14},{name:'Ursids',month:11,day:22}
+];
+function upcomingMeteorShower(date){
+  const now=date.getTime();let best=null,bestAbs=Infinity;
+  METEOR_SHOWERS.forEach(s=>{
+    [date.getFullYear()-1,date.getFullYear(),date.getFullYear()+1].forEach(y=>{
+      const peak=new Date(y,s.month,s.day),diffDays=(peak.getTime()-now)/86400000;
+      if(diffDays>=-2&&diffDays<14&&Math.abs(diffDays)<bestAbs){bestAbs=Math.abs(diffDays);best={...s,peak,diffDays}}
+    });
+  });
+  return best;
+}
+function tonightCloudOutlook(){
+  if(!cachedCloud.length)return null;
+  const evening=cachedCloud.filter(c=>{const h=parseInt(c.time);return h>=20&&h<=23});
+  const use=evening.length?evening:cachedCloud.slice(-4);
+  if(!use.length)return null;
+  const avg=Math.round(use.reduce((s,c)=>s+c.cloud,0)/use.length);
+  return{avg,label:avg<25?'Clear skies':avg<60?'Partly cloudy':'Mostly cloudy'};
+}
+function renderSkyTonight(){
+  const el=document.getElementById('skyTonightContent');if(!el)return;
+  const planets=visiblePlanetsTonight(userLat,userLon,new Date());
+  const cloud=tonightCloudOutlook();
+  const shower=upcomingMeteorShower(new Date());
+  let html='';
+  if(cloud){
+    const color=cloud.avg<25?'#69db7c':cloud.avg<60?'#ffd43b':'#ff6b6b';
+    html+=`<div style="margin-bottom:12px"><span style="color:${color};font-weight:500">${cloud.label}</span> <span style="opacity:0.6;font-size:12px">(~${cloud.avg}% cloud cover this evening)</span></div>`;
+  }
+  html+='<div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:6px">Visible planets, ~9pm</div>';
+  html+=planets.length?planets.map(p=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.06)"><div style="font-weight:500">${p.name}</div><div style="opacity:0.75;font-size:13px">${altDesc(p.alt)}, ${compassDir(p.az)}</div></div>`).join(''):'<div style="font-size:13px;opacity:0.6">No naked-eye planets above the horizon tonight.</div>';
+  if(shower){
+    const when=shower.diffDays<=0.5?'peaking tonight':shower.diffDays<1.5?'peaking tomorrow night':`peaks ${shower.peak.toLocaleDateString('en-US',{month:'short',day:'numeric'})}`;
+    html+=`<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.1);font-size:13px;line-height:1.6">🌠 <strong>${shower.name}</strong> meteor shower ${when} — best after midnight, away from city lights.</div>`;
+  }
+  el.innerHTML=html;
+}
 async function fetchAqiForecast(lat,lon,key){
   log('info','OpenWeatherMap','Fetching AQI forecast (on demand)');
   const r=await fetch(`https://api.openweathermap.org/data/2.5/air_pollution/forecast?lat=${lat}&lon=${lon}&appid=${key}`);
@@ -461,11 +731,18 @@ async function openAqiDetail(currentAqiVal){
   const keys=getKeys(),aqiInf=getAqiLabel(currentAqiVal);
   const peakUv=cachedUV.length?Math.max(...cachedUV.map(u=>u.uv)):null;
   const uvInf=peakUv!==null?getUvLabel(peakUv):null;
+  const cause=aqiCauseAndTips(cachedAqi&&cachedAqi.list&&cachedAqi.list[0]&&cachedAqi.list[0].components);
   document.getElementById('dayModalContent').innerHTML=`
     <h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Air quality &amp; sun exposure</h3>
     <div style="opacity:0.6;font-size:13px;margin-bottom:16px">Orange, CA — today</div>
     <div style="display:flex;align-items:center;gap:14px;margin-bottom:6px"><div style="font-size:32px;font-weight:300;color:${aqiInf.c}">${currentAqiVal}</div><div><div style="font-weight:500">${aqiInf.l}</div><div style="font-size:12px;opacity:0.6">US AQI scale, current reading</div></div></div>
     <div style="font-size:13px;line-height:1.6;opacity:0.85;margin-bottom:18px">${aqiExplain(aqiInf.l)}</div>
+    ${cause?`<div style="background:rgba(255,255,255,0.05);border-radius:8px;padding:12px 14px;margin-bottom:18px">
+      <div style="font-weight:500;font-size:13px;margin-bottom:4px">Likely driven by: ${cause.label}</div>
+      <div style="font-size:13px;line-height:1.6;opacity:0.85;margin-bottom:8px">${cause.cause}</div>
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:4px">What to do</div>
+      <div style="font-size:13px;line-height:1.6;opacity:0.85">${cause.tips}</div>
+    </div>`:''}
     <div id="aqiForecastArea"><div style="opacity:0.6;font-size:13px">Loading today's AQI forecast…</div></div>
     ${uvInf?`<div style="margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.1)">
       <div style="display:flex;align-items:center;gap:14px;margin-bottom:6px"><div style="font-size:32px;font-weight:300;color:${uvInf.c}">${peakUv}</div><div><div style="font-weight:500">Peak UV index — ${uvInf.l}</div><div style="font-size:12px;opacity:0.6">Today, Open-Meteo</div></div></div>
@@ -505,6 +782,7 @@ function toggleSettings(){document.getElementById('settingsPanel').classList.tog
 function getKeys(){return{vc:document.getElementById('keyVC').value.trim(),owm:document.getElementById('keyOWM').value.trim(),tio:document.getElementById('keyTIO').value.trim()}}
 function getThresholds(){return{rain:parseInt(document.getElementById('rainThreshold').value)||20,wind:parseInt(document.getElementById('windThreshold').value)||25}}
 async function saveKeysAndRefresh(){const k=getKeys();localStorage.setItem('wk_vc',k.vc);localStorage.setItem('wk_owm',k.owm);localStorage.setItem('wk_tio',k.tio);localStorage.setItem('wk_rain_th',document.getElementById('rainThreshold').value);localStorage.setItem('wk_wind_th',document.getElementById('windThreshold').value);
+  const pk=getPushKeys();localStorage.setItem('wk_pushover_user',pk.pushoverUser);localStorage.setItem('wk_pushover_token',pk.pushoverToken);localStorage.setItem('wk_tg_token',pk.tgToken);localStorage.setItem('wk_tg_chat',pk.tgChat);
   // Clear all cooldowns when keys change — user wants a fresh start
   Object.keys(apiCooldown).forEach(k=>delete apiCooldown[k]);log('info','Dashboard','All cooldowns cleared — retrying all APIs');
   updateStatusBadges(k);updateAllAutoRefreshEstimates();
@@ -619,7 +897,7 @@ async function autoRefreshSource(providerKey){
     log('ok',meta.name,'Auto-refreshed');
     scheduleAutoRender(providerKey==='owm');
   }catch(e){
-    const st=extractHttpStatus(e.message);showError(meta.name+': '+e.message);setCooldown(meta.name,st||500);
+    const st=extractHttpStatus(e.message);setCooldown(meta.name,st||500);
     log('err',meta.name,'Auto-refresh failed',e.message);
   }
 }
@@ -656,7 +934,40 @@ function setWeatherScene(condition,windSpeed){
 
 async function requestNotifications(){if(!('Notification' in window)){alert('Not supported');return}const p=await Notification.requestPermission();notificationsEnabled=p==='granted';updateNotifStatus();if(notificationsEnabled)new Notification('Weather alerts enabled',{body:'Rain and wind alerts for Orange, CA'})}
 function updateNotifStatus(){const el=document.getElementById('notifStatus'),btn=document.getElementById('notifBtn');if(Notification.permission==='granted'){el.textContent='Notifications enabled.';el.className='notif-status notif-on';notificationsEnabled=true;btn.textContent='Notifications on';btn.classList.add('btn-primary')}else if(Notification.permission==='denied'){el.textContent='Blocked. Enable in browser settings.';el.className='notif-status notif-off'}}
-function sendNotif(title,body,tag){if(notificationsEnabled)new Notification(title,{body,tag,requireInteraction:true})}
+function sendNotif(title,body,tag){
+  if(notificationsEnabled)new Notification(title,{body,tag,requireInteraction:true});
+  sendPushover(title,body);
+  sendTelegram(`${title}\n${body}`);
+}
+function getPushKeys(){return{
+  pushoverUser:document.getElementById('keyPushoverUser').value.trim(),
+  pushoverToken:document.getElementById('keyPushoverToken').value.trim(),
+  tgToken:document.getElementById('keyTgToken').value.trim(),
+  tgChat:document.getElementById('keyTgChat').value.trim()
+}}
+async function sendPushover(title,body){
+  const k=getPushKeys();if(!k.pushoverUser||!k.pushoverToken)return;
+  try{
+    const r=await fetch('https://api.pushover.net/1/messages.json',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:k.pushoverToken,user:k.pushoverUser,title,message:body})});
+    if(!r.ok){const t=await r.text();log('err','Pushover',`HTTP ${r.status}`,t.slice(0,200));return}
+    log('ok','Pushover',`Sent: ${title}`);
+  }catch(e){
+    // A network-level failure here (not an HTTP error) most likely means Pushover's API blocked the
+    // request — its API isn't designed for direct browser calls and historically doesn't send CORS
+    // headers. A bad key would come back as a normal HTTP 4xx, not a fetch failure.
+    log('err','Pushover','Request failed — likely blocked by CORS, not a bad key',e.message);
+  }
+}
+async function sendTelegram(text){
+  const k=getPushKeys();if(!k.tgToken||!k.tgChat)return;
+  try{
+    const r=await fetch(`https://api.telegram.org/bot${k.tgToken}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:k.tgChat,text})});
+    if(!r.ok){const t=await r.text();log('err','Telegram',`HTTP ${r.status}`,t.slice(0,200));return}
+    log('ok','Telegram',`Sent: ${text.slice(0,60)}`);
+  }catch(e){log('err','Telegram','Request failed',e.message)}
+}
+function testPushover(){sendPushover('GitWeather test','This is a test notification from GitWeather.')}
+function testTelegram(){sendTelegram('GitWeather test: this is a test notification.')}
 function detectSantaAna(ws,wd,hum,gust){const isNE=(wd>=0&&wd<=90)||wd>=315;const hi=(gust||ws)>=25;const lo=hum<25;if(isNE&&hi&&lo)return'active';if(isNE&&(hi||lo))return'possible';return'none'}
 
 // --- API FETCHERS ---
@@ -692,7 +1003,7 @@ async function fetchTIO(lat,lon,key){
 }
 async function fetchOM(lat,lon){
   log('info','Open-Meteo','Fetching 16-day forecast');
-  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,weathercode&temperature_unit=fahrenheit&wind_speed_unit=mph&forecast_days=16&timezone=auto`);
+  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,cloudcover&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,weathercode&temperature_unit=fahrenheit&wind_speed_unit=mph&forecast_days=16&timezone=auto`);
   if(!r.ok){log('err','Open-Meteo',`HTTP ${r.status}`);throw new Error(`HTTP ${r.status}`)}
   const data=await r.json();
   log('ok','Open-Meteo',`Hourly: ${(data.hourly?.time||[]).length}, Daily: ${(data.daily?.time||[]).length}`);
@@ -739,8 +1050,8 @@ function omWMO(code){if(code<=1)return'☀️';if(code<=3)return'⛅';if(code<=4
 function normOM(data){
   const hourly=[],daily=[],h=data.hourly||{},dd=data.daily||{};
   const nowDate=new Date().toDateString();
-  cachedUV=[];
-  (h.time||[]).forEach((t,i)=>{if(new Date(t).toDateString()===nowDate){hourly.push({time:String(new Date(t).getHours()).padStart(2,'0')+':00',temp:Math.round(h.temperature_2m[i]),feelsLike:Math.round(h.temperature_2m[i]),humidity:Math.round(h.relative_humidity_2m[i]||0),wind:Math.round(h.wind_speed_10m[i]||0),windGust:Math.round(h.wind_gusts_10m[i]||0),windDir:h.wind_direction_10m[i]||0,precip:Math.round(h.precipitation_probability[i]||0),condition:''});cachedUV.push({time:String(new Date(t).getHours()).padStart(2,'0')+':00',uv:h.uv_index?Math.round(h.uv_index[i]*10)/10:0})}});
+  cachedUV=[];cachedCloud=[];
+  (h.time||[]).forEach((t,i)=>{if(new Date(t).toDateString()===nowDate){const hh=String(new Date(t).getHours()).padStart(2,'0')+':00';hourly.push({time:hh,temp:Math.round(h.temperature_2m[i]),feelsLike:Math.round(h.temperature_2m[i]),humidity:Math.round(h.relative_humidity_2m[i]||0),wind:Math.round(h.wind_speed_10m[i]||0),windGust:Math.round(h.wind_gusts_10m[i]||0),windDir:h.wind_direction_10m[i]||0,precip:Math.round(h.precipitation_probability[i]||0),condition:''});cachedUV.push({time:hh,uv:h.uv_index?Math.round(h.uv_index[i]*10)/10:0});cachedCloud.push({time:hh,cloud:h.cloudcover?Math.round(h.cloudcover[i]):0})}});
   (dd.time||[]).forEach((t,i)=>daily.push({date:t,tempMax:Math.round(dd.temperature_2m_max[i]),tempMin:Math.round(dd.temperature_2m_min[i]),precip:Math.round(dd.precipitation_probability_max[i]||0),wind:Math.round(dd.wind_speed_10m_max[i]||0),windGust:Math.round(dd.wind_gusts_10m_max[i]||0),windDir:dd.wind_direction_10m_dominant[i]||0,humidity:0,condition:'',icon:omWMO(dd.weathercode?dd.weathercode[i]:0)}));
   const nowH=new Date().getHours(),f=hourly[Math.min(nowH,hourly.length-1)]||hourly[0]||{temp:0,feelsLike:0,humidity:0,wind:0,windGust:0,windDir:0,condition:'',precip:0};
   return{current:{...f},hourly,daily,source:'Open-Meteo'};
@@ -912,6 +1223,11 @@ function renderHist(hist){
         {label:'10yr avg',data:Array(hist.lastYear.days.length).fill(avgH10),borderColor:'#fbbf24',borderWidth:1,borderDash:[4,4],pointRadius:0,fill:false}
       ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)'}},x:{title:{display:true,text:'Day of month',color:'rgba(255,255,255,0.4)',font:{size:10}},grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)'}}}}});
     },200);
+  }else{
+    // This chart needs Visual Crossing (only source with a same-store historical-daily endpoint).
+    // Without a key the canvas just sat blank with no explanation before — say why instead.
+    const canvas=document.getElementById('histTempChart');
+    if(canvas)canvas.parentElement.innerHTML=getKeys().vc?'<div style="opacity:0.6;font-size:13px;padding:30px 10px;text-align:center">Couldn\'t load this year/last year daily highs from Visual Crossing — check the Debug log for details.</div>':'<div style="opacity:0.6;font-size:13px;padding:30px 10px;text-align:center">Add a Visual Crossing API key in Settings to see this year vs last year daily highs.</div>';
   }
 
   // Wettest/driest from 10yr data
@@ -951,21 +1267,24 @@ function renderHist(hist){
 async function fetchForecastData(){
   log('info','Dashboard','Fetching forecast data from available sources...');
   const keys=getKeys(),sources=[];
+  // Note: individual fetchXXX() calls already log('err',...) internally on failure — that's what
+  // drives the Debug log + its badge count. No showError() banner here anymore; routine per-provider
+  // failures (429/cooldowns) shouldn't interrupt the page with a red banner, just show in the log.
   if(keys.vc&&!isOnCooldown('Visual Crossing')){
     try{const raw=await fetchVC(userLat,userLon,keys.vc);log('info','Visual Crossing','Normalizing...');sources.push(normVC(raw));log('ok','Visual Crossing','OK');delete apiCooldown['Visual Crossing']}
-    catch(e){const st=extractHttpStatus(e.message);showError('Visual Crossing: '+e.message);setCooldown('Visual Crossing',st||500)}
+    catch(e){const st=extractHttpStatus(e.message);setCooldown('Visual Crossing',st||500)}
   }
   if(keys.owm&&!isOnCooldown('OpenWeatherMap')){
     try{sources.push(normOWM(await fetchOWM(userLat,userLon,keys.owm)));log('ok','OpenWeatherMap','OK');delete apiCooldown['OpenWeatherMap']}
-    catch(e){const st=extractHttpStatus(e.message);showError('OpenWeatherMap: '+e.message);setCooldown('OpenWeatherMap',st||500)}
+    catch(e){const st=extractHttpStatus(e.message);setCooldown('OpenWeatherMap',st||500)}
   }
   if(keys.tio&&!isOnCooldown('Tomorrow.io')){
     try{sources.push(normTIO(await fetchTIO(userLat,userLon,keys.tio)));log('ok','Tomorrow.io','OK');delete apiCooldown['Tomorrow.io']}
-    catch(e){const st=extractHttpStatus(e.message);showError('Tomorrow.io: '+e.message);setCooldown('Tomorrow.io',st||500)}
+    catch(e){const st=extractHttpStatus(e.message);setCooldown('Tomorrow.io',st||500)}
   }
   if(!isOnCooldown('Open-Meteo')){
     try{sources.push(normOM(await fetchOM(userLat,userLon)));log('ok','Open-Meteo','OK')}
-    catch(e){showError('Open-Meteo: '+e.message);setCooldown('Open-Meteo',0)}
+    catch(e){setCooldown('Open-Meteo',0)}
   }
   let aqi=null;if(keys.owm&&!isOnCooldown('OpenWeatherMap'))try{aqi=await fetchAQI(userLat,userLon,keys.owm)}catch(e){}
   if(!sources.length){log('err','Dashboard','No sources returned data. All APIs may be on cooldown.');return false}
@@ -1296,6 +1615,11 @@ function render(sources,con,aqiData,hist){
     <div id="radarMap"></div>
     <div class="radar-legend" id="radarLegend"></div>
   </div>
+  <div class="two-col">
+    <div class="section glass"><h2>Moon phase</h2><div class="section-sub">Tonight</div><div id="moonPhaseContent">Loading…</div></div>
+    <div class="section glass"><h2>Tides</h2><div class="section-sub" id="tideStationLabel">Nearest coastal station</div><div id="tideContent">Loading…</div></div>
+  </div>
+  <div class="section glass"><h2>Tonight's sky</h2><div class="section-sub">Naked-eye planets, meteor showers &amp; viewing conditions</div><div id="skyTonightContent">Loading…</div></div>
   <div class="section glass"><div class="section-header"><h2>Temperature consensus</h2><button class="refresh-btn" id="ref-temp" onclick="refreshTemp()"><span class="refresh-icon">↻</span> Refresh</button></div><div class="section-sub">Consensus average with min/max range shaded<span class="last-updated">${forecastTime||''}</span></div><div class="chart-container"><canvas id="tempChart"></canvas></div></div>
   <div class="section glass"><div class="section-header"><h2>7-day outlook</h2><button class="refresh-btn" id="ref-outlook" onclick="refreshOutlook()"><span class="refresh-icon">↻</span> Refresh</button></div><div class="section-sub">This week at a glance<span class="last-updated">${forecastTime||''}</span></div><div class="forecast-grid" id="forecastGrid"></div></div>
   <div class="two-col">
@@ -1325,6 +1649,9 @@ function render(sources,con,aqiData,hist){
   renderDailyCharts();
   renderExtendedSection();
   renderHist(hist);
+  renderMoonPhase();
+  renderTides();
+  renderSkyTonight();
   setTimeout(()=>initRadar(),100);
 }
 
@@ -1342,6 +1669,8 @@ async function fetchAllWeather(){
 
 function init(){
   ['vc','owm','tio'].forEach(k=>{const v=localStorage.getItem('wk_'+k);if(v)document.getElementById('key'+k.toUpperCase()).value=v});
+  const pushFields={wk_pushover_user:'keyPushoverUser',wk_pushover_token:'keyPushoverToken',wk_tg_token:'keyTgToken',wk_tg_chat:'keyTgChat'};
+  Object.keys(pushFields).forEach(k=>{const v=localStorage.getItem(k);if(v)document.getElementById(pushFields[k]).value=v});
   const rt=localStorage.getItem('wk_rain_th'),wt=localStorage.getItem('wk_wind_th');
   if(rt)document.getElementById('rainThreshold').value=rt;if(wt)document.getElementById('windThreshold').value=wt;
   populateAutoRefreshSelects();
