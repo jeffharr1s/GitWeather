@@ -1,0 +1,6 @@
+# Only the dashboard page is public. The watcher holds a local Telegram config and runs on the PC.
+watcher/
+*.bat
+.env
+*.env
+.env.*

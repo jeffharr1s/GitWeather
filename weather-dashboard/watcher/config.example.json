@@ -1,0 +1,10 @@
+{
+  "lat": 33.7879,
+  "lon": -117.8531,
+  "telegramToken": "",
+  "telegramChatId": "",
+  "rainThresholdPct": 20,
+  "windThresholdMph": 25,
+  "heatThresholdF": 95,
+  "alertCooldownMinutes": 180
+}
