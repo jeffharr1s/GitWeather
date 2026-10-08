@@ -63,6 +63,47 @@ function shouldFire(state, key, cooldownMin) {
   return Date.now() - last >= cooldownMin * 60000;
 }
 
+const fmtHour = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+function nextHours(hourly, n) {
+  // hourly[0] is the current hour with forecast_days=1&timezone=auto
+  const at = (arr, i) => arr?.[i] ?? 0;
+  return Array.from({ length: n }, (_, i) => ({
+    time: hourly.time[i],
+    precip: at(hourly.precipitation_probability, i),
+    wind: at(hourly.wind_speed_10m, i),
+    gust: at(hourly.wind_gusts_10m, i),
+    dir: at(hourly.wind_direction_10m, i),
+    humidity: at(hourly.relative_humidity_2m, i),
+    temp: at(hourly.temperature_2m, i),
+  })).filter(h => h.time);
+}
+
+// Each check returns an alert {key, text} or null. `ready(key)` = that category is off cooldown.
+function checkRain(hours, cfg, ready) {
+  const hit = hours.find(h => h.precip >= cfg.rainThresholdPct);
+  if (!hit || !ready('rain')) return null;
+  return { key: 'rain', text: `Rain watch: ${hit.precip}% chance around ${fmtHour(hit.time)}.` };
+}
+
+// Santa Ana takes priority; the generic wind alert is the fallback — including when Santa Ana is
+// active but still on its own cooldown.
+function checkWind(hours, current, cfg, ready) {
+  const sa = detectSantaAna(current.wind_speed_10m, current.wind_direction_10m, current.relative_humidity_2m, current.wind_gusts_10m);
+  if (sa === 'active' && ready('santaAna')) {
+    return { key: 'santaAna', text: `Santa Ana conditions active: wind ${current.wind_speed_10m}mph (gust ${current.wind_gusts_10m}), humidity ${current.relative_humidity_2m}%.` };
+  }
+  const hit = hours.find(h => Math.max(h.wind, h.gust) >= cfg.windThresholdMph);
+  if (!hit || !ready('wind')) return null;
+  return { key: 'wind', text: `Wind watch: up to ${Math.round(Math.max(hit.wind, hit.gust))}mph around ${fmtHour(hit.time)}.` };
+}
+
+function checkHeat(hours, cfg, ready) {
+  const hit = hours.find(h => h.temp >= cfg.heatThresholdF);
+  if (!hit || !ready('heat')) return null;
+  return { key: 'heat', text: `Heat watch: ${Math.round(hit.temp)}°F around ${fmtHour(hit.time)}.` };
+}
+
 async function main() {
   const cfg = loadConfig();
   if (!cfg.telegramToken || !cfg.telegramChatId) {
@@ -71,44 +112,14 @@ async function main() {
   }
   const state = loadState();
   const data = await fetchForecast(cfg.lat, cfg.lon);
+  const hours = nextHours(data.hourly, 6);
+  const ready = key => shouldFire(state, key, cfg.alertCooldownMinutes);
 
-  const nowIdx = 0; // hourly[0] is the current hour with forecast_days=1&timezone=auto
-  const hourly = data.hourly;
-  const next6 = Array.from({ length: 6 }, (_, i) => ({
-    time: hourly.time[nowIdx + i],
-    precip: hourly.precipitation_probability?.[nowIdx + i] ?? 0,
-    wind: hourly.wind_speed_10m?.[nowIdx + i] ?? 0,
-    gust: hourly.wind_gusts_10m?.[nowIdx + i] ?? 0,
-    dir: hourly.wind_direction_10m?.[nowIdx + i] ?? 0,
-    humidity: hourly.relative_humidity_2m?.[nowIdx + i] ?? 0,
-    temp: hourly.temperature_2m?.[nowIdx + i] ?? 0,
-  })).filter(h => h.time);
-
-  const messages = [];
-
-  // Rain
-  const rainHit = next6.find(h => h.precip >= cfg.rainThresholdPct);
-  if (rainHit && shouldFire(state, 'rain', cfg.alertCooldownMinutes)) {
-    const hour = new Date(rainHit.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    messages.push({ key: 'rain', text: `Rain watch: ${rainHit.precip}% chance around ${hour}.` });
-  }
-
-  // Wind / Santa Ana
-  const windHit = next6.find(h => Math.max(h.wind, h.gust) >= cfg.windThresholdMph);
-  const sa = detectSantaAna(data.current.wind_speed_10m, data.current.wind_direction_10m, data.current.relative_humidity_2m, data.current.wind_gusts_10m);
-  if (sa === 'active' && shouldFire(state, 'santaAna', cfg.alertCooldownMinutes)) {
-    messages.push({ key: 'santaAna', text: `Santa Ana conditions active: wind ${data.current.wind_speed_10m}mph (gust ${data.current.wind_gusts_10m}), humidity ${data.current.relative_humidity_2m}%.` });
-  } else if (windHit && shouldFire(state, 'wind', cfg.alertCooldownMinutes)) {
-    const hour = new Date(windHit.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    messages.push({ key: 'wind', text: `Wind watch: up to ${Math.round(Math.max(windHit.wind, windHit.gust))}mph around ${hour}.` });
-  }
-
-  // Heat
-  const heatHit = next6.find(h => h.temp >= cfg.heatThresholdF);
-  if (heatHit && shouldFire(state, 'heat', cfg.alertCooldownMinutes)) {
-    const hour = new Date(heatHit.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    messages.push({ key: 'heat', text: `Heat watch: ${Math.round(heatHit.temp)}°F around ${hour}.` });
-  }
+  const messages = [
+    checkRain(hours, cfg, ready),
+    checkWind(hours, data.current, cfg, ready),
+    checkHeat(hours, cfg, ready),
+  ].filter(Boolean);
 
   for (const m of messages) {
     await sendTelegram(cfg.telegramToken, cfg.telegramChatId, `GitWeather: ${m.text}`);
