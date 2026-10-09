@@ -1,0 +1,3 @@
+# VS Code: personal session reports stay local. Shared editor config (tasks.json, launch.json,
+# extensions.json) can still be committed if we ever add some.
+.vscode/session-reports/

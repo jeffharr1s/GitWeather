@@ -1,0 +1,6 @@
+# Keep LF everywhere (what the repo already stores) so Windows' core.autocrlf stops warning
+# "LF will be replaced by CRLF" on every commit. Batch files need CRLF for cmd.exe.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
