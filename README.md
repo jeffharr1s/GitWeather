@@ -1,0 +1,86 @@
+# GitWeather
+
+Personal weather dashboard for Orange, CA. Live at **<https://gitweather.vercel.app>**.
+Details on how it's built, the check commands and deployment are in [PROJECT.md](PROJECT.md).
+
+- Open it: the link above, or locally with `weather-dashboard\run-local-server.bat`.
+- API keys: enter them in the page's **Settings**. They're saved in that browser only.
+- Background Telegram alerts: see `weather-dashboard/watcher/` and ACTION-ITEMS.md item 1.
+
+---
+
+## Troubleshooting: maps or charts don't show up
+
+The page loads three outside libraries, each pinned to an exact version with a fingerprint
+(an `integrity="sha512-…"` hash). If the downloaded file doesn't match its fingerprint byte for byte,
+the browser **refuses to run it**. This protects your saved API keys if the download server were
+ever tampered with, but it means a mismatch makes that feature disappear.
+
+| Library | What it draws | If it's blocked |
+| --- | --- | --- |
+| Leaflet (`leaflet.min.js` + `leaflet.min.css`) | Radar map and other maps | Map area is empty or missing |
+| Chart.js (`chart.umd.js`) | All charts (rain, wind, temp, UV…) | Charts are blank |
+| satellite.js | ISS position and flyovers | ISS row shows no data |
+
+### Step 1: Confirm it's actually this problem (1 minute)
+
+1. Open the dashboard on a computer and press **F12** to open the browser's developer tools. Go to the **Console** tab.
+2. Reload the page (Ctrl+F5).
+3. Look for a red message like:
+   `Failed to find a valid digest in the 'integrity' attribute for resource 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'…`
+   usually followed by `L is not defined` (Leaflet) or `Chart is not defined` (Chart.js).
+
+- **If you see that message**, it's a fingerprint mismatch. Go to step 2.
+- **If you don't**, it's something else. Common causes are no internet, the download site being down, or an ad/script blocker blocking `cdnjs.cloudflare.com` or `cdn.jsdelivr.net`. Try another network or browser, or turn off the blocker for this page.
+
+### Step 2: Get the correct fingerprint
+
+**Quickest:** from the repo folder run `node tests/check-cdn-online.js`. It downloads each library
+and prints `OK`, or `FAIL` with the value the page has and the value the file really has. Before
+using the new value, confirm it against the official list below.
+
+The URL in the error tells you which file. Look up its official fingerprint (don't copy one from the error message):
+
+- **cdnjs files (Leaflet, Chart.js):** open the library's version list, for example
+  <https://api.cdnjs.com/libraries/leaflet/1.9.4?fields=sri> or
+  <https://api.cdnjs.com/libraries/Chart.js/4.4.1?fields=sri>,
+  and copy the `sha512-…` value for the exact file name (`leaflet.min.js`, `leaflet.min.css`, `chart.umd.js`).
+- **jsDelivr (satellite.js), or to double-check any file yourself:** run this in PowerShell, using the URL from the error.
+  It prints the fingerprint of the file as it's served right now:
+
+  ```powershell
+  $u='https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js'
+  $b=(Invoke-WebRequest $u -UseBasicParsing).RawContentStream.ToArray()
+  'sha384-'+[Convert]::ToBase64String([Security.Cryptography.SHA384]::Create().ComputeHash($b))
+  ```
+
+  (satellite.js uses `sha384`. For the cdnjs files, swap both `384`s for `512`. Tested: this reproduces
+  the exact fingerprints currently in the page.) Only trust a self-computed value if it matches what
+  the cdnjs list shows, or if you know the file legitimately changed.
+
+### Step 3: Fix the page
+
+1. Open `weather-dashboard/weather-dashboard.html`. The library tags are at the very top (lines 7–10).
+2. Replace the `integrity="…"` value on the broken line with the one from step 2. Don't change the version in the URL.
+3. Save, reload, and confirm the maps and charts are back with no red integrity errors in the Console.
+4. Commit, push, and redeploy the live site (from the `weather-dashboard` folder):
+   `npx vercel deploy --prod --yes`
+
+### Emergency fallback (if you just need it working right now)
+
+Delete the `integrity="…"` part (only that attribute) from the broken line, save and redeploy. Everything
+works again, just without the tamper protection for that one library. Put the correct fingerprint
+back afterwards using steps 2–3. Until you do, `node --test tests/` will fail on purpose and name
+the library that's missing its fingerprint.
+
+### Or: ask Claude
+
+Say *"maps/charts aren't showing — check the integrity hashes"*. The procedure above is what it will follow.
+It recomputes each file's fingerprint, cross-checks it against cdnjs's published value, updates the tag,
+re-tests in a browser and redeploys.
+
+### Why would a fingerprint ever stop matching?
+
+Rarely. Files at an exact version on cdnjs/jsDelivr shouldn't change. It happens if the file is
+re-published or corrupted at the source, or if someone **edits the version number in the URL** without
+updating the fingerprint. When upgrading a library, always change the URL and the fingerprint together.
