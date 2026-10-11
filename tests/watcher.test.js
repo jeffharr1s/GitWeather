@@ -12,15 +12,17 @@ const { spawnSync } = require('child_process');
 // GW_WATCHER lets you point the same tests at another version of the script (e.g. an old commit).
 const WATCHER = process.env.GW_WATCHER || path.join(__dirname, '..', 'weather-dashboard', 'watcher', 'weather-watcher.js');
 const CFG = { lat: 1, lon: 1, telegramToken: 'T', telegramChatId: 'C', rainThresholdPct: 20, windThresholdMph: 25, heatThresholdF: 95, alertCooldownMinutes: 180 };
-const CALM_NOW = { wind_speed_10m: 5, wind_gusts_10m: 8, wind_direction_10m: 200, relative_humidity_2m: 50 };
-const SANTA_ANA_NOW = { wind_speed_10m: 20, wind_gusts_10m: 35, wind_direction_10m: 45, relative_humidity_2m: 12 };
+const CALM_NOW = { time: '2026-10-07T13:20', wind_speed_10m: 5, wind_gusts_10m: 8, wind_direction_10m: 200, relative_humidity_2m: 50 };
+const SANTA_ANA_NOW = { time: '2026-10-07T13:20', wind_speed_10m: 20, wind_gusts_10m: 35, wind_direction_10m: 45, relative_humidity_2m: 12 };
 
-// Six hourly slots starting 1 PM local; `over` patches individual hours, e.g. {2: {precip: 40}}.
-function hourly(over = {}) {
+// Hourly slots from `start` (hour of 2026-10-07, may run past midnight), like Open-Meteo's series.
+// `over` patches slots by index, e.g. {2: {precip: 40}}. Default: six slots from 1 PM.
+function hourly(over = {}, { start = 13, count = 6 } = {}) {
   const base = { precip: 0, wind: 5, gust: 8, dir: 200, humidity: 50, temp: 75 };
-  const col = k => Array.from({ length: 6 }, (_, i) => over[i]?.[k] ?? base[k]);
+  const col = k => Array.from({ length: count }, (_, i) => over[i]?.[k] ?? base[k]);
+  const stamp = i => { const d = new Date(2026, 9, 7, start + i); const p = x => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:00`; };
   return {
-    time: Array.from({ length: 6 }, (_, i) => `2026-10-07T${13 + i}:00`),
+    time: Array.from({ length: count }, (_, i) => stamp(i)),
     precipitation_probability: col('precip'), wind_speed_10m: col('wind'), wind_gusts_10m: col('gust'),
     wind_direction_10m: col('dir'), relative_humidity_2m: col('humidity'), temperature_2m: col('temp'),
   };
@@ -100,4 +102,21 @@ test('expired cooldown fires again', () => {
   const old = Date.now() - (CFG.alertCooldownMinutes + 1) * 60000;
   const r = runWatcher({ current: CALM_NOW, hourly: hourly({ 2: { precip: 40 } }) }, { rain: old });
   assert.deepStrictEqual(r.sent, ['GitWeather: Rain watch: 40% chance around 3:00 PM.']);
+});
+
+// Regression: Open-Meteo's hourly series starts at local midnight. The watcher used to treat slot 0
+// as "now", so every run checked 12–5 AM instead of the next 6 hours.
+test('ignores hours before now (series starts at midnight)', () => {
+  const r = runWatcher({ current: CALM_NOW, hourly: hourly({ 2: { precip: 90 }, 9: { temp: 120 } }, { start: 0, count: 48 }) });
+  assert.deepStrictEqual(r.sent, [], 'a 2 AM rain and a 9 AM heat spike are in the past at 1:20 PM');
+});
+
+test('finds the next 6 hours from now in a midnight-based series', () => {
+  const r = runWatcher({ current: CALM_NOW, hourly: hourly({ 15: { precip: 40 }, 19: { precip: 80 } }, { start: 0, count: 48 }) });
+  assert.deepStrictEqual(r.sent, ['GitWeather: Rain watch: 40% chance around 3:00 PM.'], '7 PM is beyond the 6-hour window');
+});
+
+test('late evening looks past midnight into tomorrow', () => {
+  const r = runWatcher({ current: { ...CALM_NOW, time: '2026-10-07T22:30' }, hourly: hourly({ 25: { gust: 40 } }, { start: 0, count: 48 }) });
+  assert.deepStrictEqual(r.sent, ['GitWeather: Wind watch: up to 40mph around 1:00 AM.']);
 });

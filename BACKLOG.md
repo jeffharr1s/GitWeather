@@ -5,7 +5,6 @@ Deferred ideas, labeled per the MVP rule. Not scheduled until moved into PLAN.md
 ## Later
 
 - **Telegram morning briefing**: one daily summary message from the watcher (high/low, rain, wind, UV peak, tides). Small; reuses the existing watcher.
-- **Two-way Telegram bot**: commands like `now`, `rain`, `uv`, `tides`, `week` with reply buttons. Needs the PC on continuously (long-polling process at logon); a few hours of work.
 - **Vercel auto-deploy on push**: connect the GitHub repo and set Root Directory to `weather-dashboard` in Vercel project settings. Decide which branch is production.
 - **Launch webcast links**: Launch Library 2 `mode=detailed` gives `vidURLs` (YouTube). Show "Watch live" on the launch line.
 - **Keep Visual Crossing data across reloads**: persist the last VC response in localStorage so a reload while over the daily cap still shows 4 sources.

@@ -1,31 +1,28 @@
 # PLAN.md
 
-## Active milestone: "Everything green" hygiene pass
+## Active milestone: Two-way Telegram bot
 
-**Outcome:** the repo passes every check that exists, has project records, and stops line-ending noise. No behavior changes to the dashboard.
-**Out of scope:** adding lint/test frameworks; redesigning any feature.
+**Outcome:** @GitweatherBot answers commands and tap buttons within seconds and keeps sending automatic alerts.
+**Why:** the user sent /start, /help, /now, /rain and got nothing. Only one-way alerts existed.
+**Out of scope:** radar or chart images in Telegram, a serverless bot, a morning briefing (see BACKLOG.md).
 
 | # | Task | State |
 | --- | --- | --- |
-| 1 | Read-only audit (checklist in session; commands recorded in PROJECT.md) | done |
-| 2 | Fix markdown lint in ACTION-ITEMS.md | done (ff63bc6) |
-| 3 | Split watcher `main` into check functions; identical output across 12 stubbed scenarios | done (ff63bc6) |
-| 4 | Leave `detectSantaAna` as is (must match dashboard rule) | done (decision) |
-| 5 | Add PROJECT.md / PLAN.md / BACKLOG.md | done |
-| 6 | `.gitattributes` (LF; CRLF for .bat) to stop autocrlf warnings | done |
-| 7 | Ignore `.vscode/session-reports/` | done |
-| 8 | Integrity hashes (SRI) for Chart.js + Leaflet (js + css); verified against cdnjs and in browser | done |
-| 9 | README troubleshooting: what to do if maps or charts don't show | done |
-| 10 | Regression tests `tests/` (watcher alerts, CDN fingerprints) + `tests/check-cdn-online.js` | done |
-| 11 | Markdown lint clean on all .md files | done |
-| 12 | Re-confirm CodePulse diagnostics after saving weather-watcher.js | blocked: extension still shows its cached pre-refactor result |
-| 13 | Commit (incl. AGENTS.md, CLAUDE.md), merge to main, push, redeploy so live gets SRI | done (user-approved) |
+| 1 | Diagnose: config, token, scheduled task OK; no command handler existed | done |
+| 2 | Fix alert window bug: watcher checked 12–5 AM (series starts at midnight), not the next 6 hours | done |
+| 3 | `telegram-bot.js`: 10 commands + keyboard, owner-only, skips messages > 15 min old, alerts every 10 min | done |
+| 4 | Tests: bot parsing/formatting/permissions + midnight regression (31 total, all pass) | done |
+| 5 | `install-task.ps1`: always-on hidden task (logon + 5-min keep-alive, single instance, no time limit) | done, installed and running |
+| 6 | Docs: README troubleshooting, PROJECT, ACTION-ITEMS 1b, BACKLOG | done |
+| 7 | User taps buttons on the phone and confirms replies | todo: user |
 
-**Acceptance criteria:** `node --test tests/`, `node --check`, JSON, inline-script compile, PowerShell parse, `git diff --check` all pass. Playwright smoke shows 0 errors, maps and charts render. Commits show no LF/CRLF warnings.
+**Acceptance criteria:** `node --test tests/` passes; each command renders on live data (dry run); the task is running with 1 bot process; the user gets replies on the phone.
 
-**Next action:** user: phone setup (ACTION-ITEMS item 0) and watcher config (item 1). Then pick the next milestone from BACKLOG.md.
+**Next action:** user taps a button in Telegram (ACTION-ITEMS 1b).
 
-## Waiting on the user (outside this milestone)
+## Completed
 
-- ACTION-ITEMS item 0: open <https://gitweather.vercel.app> on the phone, Add to Home Screen, enter keys.
-- ACTION-ITEMS item 1: create `watcher/config.json` and run `install-task.ps1`, so Telegram alerts go live.
+- "Everything green" hygiene pass: SRI hashes, tests, records, line endings, merged to `main` at `8682fd9` and deployed.
+- Another agent session: kept watcher config local (root `.gitignore`), and fixed and verified a hidden-window
+  10-minute watcher task. Its hidden-launch approach was kept when the task became the always-on bot.
+- Open: CodePulse complexity warning on weather-watcher.js shows a cached pre-refactor result until the file is saved in VS Code.
