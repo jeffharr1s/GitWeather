@@ -16,6 +16,15 @@ Details on how it's built, the check commands and deployment are in [PROJECT.md]
 3. Messages older than 15 minutes are skipped on purpose (so it doesn't answer a backlog). Send the command again.
 4. Restart it: re-run `weather-dashboard\watcher\install-task.ps1`. That replaces and starts the task.
 
+**A blank PowerShell or Terminal window keeps popping up?** That's an old version of the task. It used a
+"hidden" PowerShell wrapper, which Windows 11 shows anyway, and closing it made the task relaunch every
+5 minutes. Fix it by running this once in PowerShell. It stops the old copies and reinstalls the windowless version:
+
+```powershell
+cd D:\Dev\GitWeather\weather-dashboard\watcher
+.\install-task.ps1
+```
+
 ---
 
 ## Troubleshooting: maps or charts don't show up

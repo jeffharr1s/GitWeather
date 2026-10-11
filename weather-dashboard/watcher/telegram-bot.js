@@ -305,10 +305,11 @@ async function main() {
   alertTick();
   setInterval(alertTick, ALERT_EVERY_MS);
 
-  let offset = 0;
+  let offset = 0, conflicts = 0;
   for (;;) {
     try {
       const updates = await tg(cfg, 'getUpdates', { offset, timeout: 50, allowed_updates: ['message'] }, 65000);
+      conflicts = 0;
       for (const u of updates) {
         offset = u.update_id + 1;
         const reply = await replyFor(u, cfg, load);
@@ -318,8 +319,10 @@ async function main() {
         }
       }
     } catch (e) {
-      // 409 = another copy of the bot is polling; back off instead of fighting it.
+      // 409 = another copy of the bot is already polling. Back off; if it persists, that copy is the
+      // healthy one, so exit (the scheduled task's keep-alive restarts us if it ever goes away).
       log('poll error:', e.message);
+      if (e.status === 409 && ++conflicts >= 3) { log('another copy is already running; exiting'); process.exit(0); }
       await sleep(e.status === 409 ? 30000 : 5000);
     }
   }
