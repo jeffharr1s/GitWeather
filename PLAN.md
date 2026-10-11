@@ -26,4 +26,6 @@
 - "Everything green" hygiene pass: SRI hashes, tests, records, line endings, merged to `main` at `8682fd9` and deployed.
 - Another agent session: kept watcher config local (root `.gitignore`), and fixed and verified a hidden-window
   10-minute watcher task. Its hidden-launch approach was kept when the task became the always-on bot.
+- Hourly rain chart: overlay blue consensus inches-per-hour bars with provider probability lines and
+  dual axes; regression tests verify the 0–1 inch alignment and expansion for heavier rain.
 - Open: CodePulse complexity warning on weather-watcher.js shows a cached pre-refactor result until the file is saved in VS Code.

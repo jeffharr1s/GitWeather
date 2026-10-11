@@ -12,6 +12,8 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
   no build step. Libraries from CDN: Chart.js 4.4.1, Leaflet 1.9.4 (cdnjs), satellite.js 5.0.0 (jsDelivr, SRI-pinned).
   - Data: Visual Crossing, OpenWeatherMap, Tomorrow.io (keyed), Open-Meteo, NOAA tides, NOAA SWPC,
     RainViewer, CelesTrak, Launch Library 2 (all keyless).
+  - Hourly rain chart overlays source probability lines with blue consensus precipitation bars in inches
+    per hour; 0.1 inch aligns with 10% on the 0–1 inch/0–100% scales.
   - API keys and Telegram credentials are entered in the page's Settings and stored in that browser's
     localStorage only. They are never in the repo or the deployed files.
   - Quota note: Visual Crossing ≈ 2 refreshes/day on the free plan (~360 records per call, 1000/day).
