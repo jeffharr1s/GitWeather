@@ -10,8 +10,10 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
 
 - `weather-dashboard/weather-dashboard.html`: the whole app. One static HTML file with inline CSS and JS,
   no build step. Libraries from CDN: Chart.js 4.4.1, Leaflet 1.9.4 (cdnjs), satellite.js 5.0.0 (jsDelivr, SRI-pinned).
-  - Data: Visual Crossing, OpenWeatherMap, Tomorrow.io (keyed), Open-Meteo, NOAA tides, NOAA SWPC,
+  - Data: NOAA/NWS and Open-Meteo (keyless forecast sources), Visual Crossing, OpenWeatherMap, Tomorrow.io (optional keyed sources), NOAA tides, NOAA SWPC,
     RainViewer, CelesTrak, Launch Library 2 (all keyless).
+  - NOAA/NWS contributes the official U.S. hourly forecast and precipitation probability without an API key.
+    The dashboard averages it with Open-Meteo; keyed providers are added when configured.
   - Hourly rain chart overlays source probability lines with blue consensus precipitation bars in inches
     per hour; 0.1 inch aligns with 10% on the 0–1 inch/0–100% scales.
   - API keys and Telegram credentials are entered in the page's Settings and stored in that browser's
@@ -35,7 +37,7 @@ built-in runner (Node 18+, no dependencies).
 
 | Check | Command |
 | --- | --- |
-| Regression tests (watcher alerts, bot commands/formatting, CDN fingerprints present) | `node --test tests/` |
+| Regression tests (watcher alerts, bot commands/formatting, NOAA/Open-Meteo source wiring, CDN fingerprints present) | `node --test tests/` |
 | CDN fingerprints still match live files (needs internet) | `node tests/check-cdn-online.js` |
 | Watcher and bot syntax | `node --check weather-dashboard/watcher/weather-watcher.js` and `.../telegram-bot.js` |
 | JSON validity | `node -e "JSON.parse(require('fs').readFileSync('weather-dashboard/vercel.json','utf8'))"` (same for `watcher/config.example.json`) |

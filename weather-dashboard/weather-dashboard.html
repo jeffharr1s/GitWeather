@@ -245,13 +245,13 @@ h1{font-size:24px;font-weight:300;letter-spacing:-0.5px}
 <div class="alert-banner santa-ana" id="santaAnaAlert"><div style="font-size:28px">🔥💨</div><div><div class="alert-title" id="santaAnaAlertTitle"></div><div class="alert-detail" id="santaAnaAlertDetail"></div></div></div>
 <div class="alert-banner wind" id="windAlert"><div style="font-size:28px">💨</div><div><div class="alert-title" id="windAlertTitle"></div><div class="alert-detail" id="windAlertDetail"></div></div></div>
 <div id="errorContainer"></div>
-<div id="mainContent" class="loading">Fetching weather data from 4 sources...</div>
+<div id="mainContent" class="loading">Fetching weather data from 5 sources...</div>
 </div>
 <div class="day-modal-backdrop" id="dayModalBackdrop" onclick="closeModal(event)">
   <div class="day-modal glass" id="dayModal"><button class="day-modal-close" onclick="closeModal()">✕</button><div id="dayModalContent"></div></div>
 </div>
 <script>
-const API_COLORS={'Visual Crossing':'#60a5fa','OpenWeatherMap':'#f87171','Tomorrow.io':'#34d399','Open-Meteo':'#fbbf24','Consensus':'#a78bfa'};
+const API_COLORS={'Visual Crossing':'#60a5fa','OpenWeatherMap':'#f87171','Tomorrow.io':'#34d399','Open-Meteo':'#fbbf24','NOAA/NWS':'#38bdf8','Consensus':'#a78bfa'};
 const DEFAULT_LAT=33.7879,DEFAULT_LON=-117.8531;
 let charts={},radarMap,radarLayer,radarPlaying=false,radarInterval,currentRadarType='precipitation_new';
 let rainviewerHost='',rainviewerFrames=[],rainviewerNowIndex=-1,rainviewerFrameIndex=-1,radarAutoTimer=null,radarHealing=false;
@@ -1831,7 +1831,8 @@ const PROVIDER_COST={
   vc:{name:'Visual Crossing',perCycle:360,unit:'records',requiresKey:true},
   owm:{name:'OpenWeatherMap',perCycle:3,unit:'calls',requiresKey:true}, // current + forecast + air_pollution
   tio:{name:'Tomorrow.io',perCycle:1,unit:'calls',requiresKey:true},
-  om:{name:'Open-Meteo',perCycle:1,unit:'calls',requiresKey:false}
+  om:{name:'Open-Meteo',perCycle:1,unit:'calls',requiresKey:false},
+  nws:{name:'NOAA/NWS',perCycle:1,unit:'calls',requiresKey:false}
 };
 // --- ADAPTIVE AUTO-REFRESH ---
 // The math (against API_LIMITS, per-cycle cost in PROVIDER_COST):
@@ -1995,6 +1996,22 @@ async function fetchOM(lat,lon){
   const data=await r.json();
   log('ok','Open-Meteo',`Hourly: ${(data.hourly?.time||[]).length}, Daily: ${(data.daily?.time||[]).length}`);
   return data;
+}
+async function fetchNWS(lat,lon){
+  log('info','NOAA/NWS','Finding forecast grid');
+  const headers={Accept:'application/geo+json'};
+  const points=await fetch(`https://api.weather.gov/points/${lat},${lon}`,{headers});
+  if(!points.ok){const t=await points.text();log('err','NOAA/NWS',`Points HTTP ${points.status}`,t.slice(0,200));throw new Error(`HTTP ${points.status}`)}
+  const pointData=await points.json(),props=pointData.properties||{};
+  if(!props.forecastHourly)throw new Error('NOAA/NWS did not return an hourly forecast URL');
+  const [hourly,grid]=await Promise.all([fetch(props.forecastHourly,{headers}),props.forecastGridData?fetch(props.forecastGridData,{headers}):Promise.resolve(null)]);
+  if(!hourly.ok){const t=await hourly.text();log('err','NOAA/NWS',`Hourly HTTP ${hourly.status}`,t.slice(0,200));throw new Error(`HTTP ${hourly.status}`)}
+  let gridData=null;
+  if(grid?.ok)gridData=await grid.json();
+  else if(grid)log('info','NOAA/NWS',`Grid precipitation unavailable (HTTP ${grid.status}); using hourly probability only.`);
+  const data=await hourly.json();
+  log('ok','NOAA/NWS',`Hourly forecast: ${(data.properties?.periods||[]).length} periods; QPF: ${gridData?.properties?.quantitativePrecipitation?'yes':'no'}`);
+  return{hourly:data,grid:gridData};
 }
 async function fetchAQI(lat,lon,key){recordApiUsage('OpenWeatherMap',1);const r=await fetch(`https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${key}`);return r.ok?r.json():null}
 async function fetchHistorical(lat,lon,key){
@@ -2184,6 +2201,43 @@ function normOM(data){
   (dd.time||[]).forEach((t,i)=>daily.push({date:t,tempMax:Math.round(dd.temperature_2m_max[i]),tempMin:Math.round(dd.temperature_2m_min[i]),precip:Math.round(dd.precipitation_probability_max[i]||0),precipAmt:Math.round((dd.precipitation_sum?dd.precipitation_sum[i]:0||0)*100)/100,wind:Math.round(dd.wind_speed_10m_max[i]||0),windGust:Math.round(dd.wind_gusts_10m_max[i]||0),windDir:dd.wind_direction_10m_dominant[i]||0,humidity:0,condition:'',icon:omWMO(dd.weathercode?dd.weathercode[i]:0)}));
   const f=hourly[0]||{temp:0,feelsLike:0,humidity:0,wind:0,windGust:0,windDir:0,condition:'',precip:0};
   return{current:{...f},hourly,daily,source:'Open-Meteo'};
+}
+function nwsPrecipIn(period){
+  const q=period.quantitativePrecipitation;
+  if(q&&q.value!=null){
+    const unit=String(q.unitCode||'').toLowerCase();
+    return Math.round((unit.includes('mm')?q.value/25.4:q.value)*100)/100;
+  }
+  return 0;
+}
+function nwsQpfByHour(grid){
+  const byHour=new Map(),values=grid?.properties?.quantitativePrecipitation?.values||[];
+  values.forEach(entry=>{
+    const match=String(entry.validTime||'').match(/^(.+?)\/PT(\d+)H$/),amount=Number(entry.value);
+    if(!match||!Number.isFinite(amount))return;
+    const start=new Date(match[1]),hours=Number(match[2])||1;
+    if(Number.isNaN(start.getTime()))return;
+    const inches=(String(grid.properties.quantitativePrecipitation.uom||'').toLowerCase().includes('mm')?amount/25.4:amount)/hours;
+    for(let i=0;i<hours;i++)byHour.set(new Date(start.getTime()+i*3600000).toISOString().slice(0,13),Math.round(inches*100)/100);
+  });
+  return byHour;
+}
+function normNWS(data){
+  const periods=data.hourly?.properties?.periods||[],qpf=nwsQpfByHour(data.grid),hourly=[],byDay=new Map();
+  periods.forEach(p=>{
+    const time=p.startTime||'';
+    const dt=new Date(time);
+    if(!time||Number.isNaN(dt.getTime()))return;
+    const temp=Number(p.temperature)||0,precip=Math.round(Number(p.probabilityOfPrecipitation?.value)||0);
+    const amount=qpf.get(dt.toISOString().slice(0,13))??nwsPrecipIn(p);
+    const item={time:time.slice(11,16),temp:Math.round(temp),feelsLike:Math.round(temp),humidity:Math.round(Number(p.relativeHumidity?.value)||0),wind:Math.round(parseFloat(p.windSpeed)||0),windGust:0,windDir:0,precip,precipAmt:amount,condition:p.shortForecast||''};
+    hourly.push(item);
+    const date=time.slice(0,10),day=byDay.get(date)||{temps:[],precip:[],rain:[],wind:[],condition:p.shortForecast||''};
+    day.temps.push(temp);day.precip.push(precip);day.rain.push(amount);day.wind.push(parseFloat(p.windSpeed)||0);if(p.shortForecast)day.condition=p.shortForecast;byDay.set(date,day);
+  });
+  const daily=[...byDay].slice(0,7).map(([date,d])=>({date,tempMax:Math.round(Math.max(...d.temps)),tempMin:Math.round(Math.min(...d.temps)),precip:Math.round(Math.max(...d.precip)),precipAmt:Math.round(d.rain.reduce((a,b)=>a+b,0)*100)/100,wind:Math.round(Math.max(...d.wind)),windGust:0,windDir:0,humidity:0,condition:d.condition,icon:getIcon(d.condition)}));
+  const f=hourly[0]||{temp:0,feelsLike:0,humidity:0,wind:0,windGust:0,windDir:0,condition:'',precip:0,precipAmt:0};
+  return{current:{...f},hourly,daily,source:'NOAA/NWS'};
 }
 function getIcon(c){c=(c||'').toLowerCase();if(c.includes('clear')||c.includes('sunny'))return'☀️';if(c.includes('partly'))return'⛅';if(c.includes('cloud')||c.includes('overcast'))return'☁️';if(c.includes('rain')||c.includes('drizzle'))return'🌧️';if(c.includes('thunder'))return'⛈️';if(c.includes('snow'))return'❄️';if(c.includes('fog')||c.includes('mist'))return'🌫️';if(c.includes('wind'))return'💨';return'🌤️'}
 function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16]}
@@ -2568,6 +2622,10 @@ async function fetchForecastData(includeVC=true){
   if(!isOnCooldown('Open-Meteo')){
     try{sources.push(normOM(await fetchOM(userLat,userLon)));log('ok','Open-Meteo','OK')}
     catch(e){setCooldown('Open-Meteo',0)}
+  }
+  if(!isOnCooldown('NOAA/NWS')){
+    try{sources.push(normNWS(await fetchNWS(userLat,userLon)));log('ok','NOAA/NWS','OK');delete apiCooldown['NOAA/NWS']}
+    catch(e){log('err','NOAA/NWS','FAILED',e.message);setCooldown('NOAA/NWS',0)}
   }
   let aqi=null;if(keys.owm&&!isOnCooldown('OpenWeatherMap'))try{aqi=await fetchAQI(userLat,userLon,keys.owm)}catch(e){}
   if(!sources.length){log('err','Dashboard','No sources returned data. All APIs may be on cooldown.');return false}
@@ -3144,7 +3202,7 @@ function render(sources,con,aqiData,hist){
 
 // --- INITIAL LOAD (fetches once, no auto-refresh) ---
 async function fetchAllWeather(){
-  clearErrors();document.getElementById('mainContent').innerHTML='<div class="loading">Fetching weather data from 4 sources... (one-time load)</div>';
+  clearErrors();document.getElementById('mainContent').innerHTML='<div class="loading">Fetching weather data from 5 sources... (one-time load)</div>';
   document.getElementById('debugLog').innerHTML='';
   errorCount=0;const badge=document.getElementById('debugBadge');if(badge)badge.remove();
   document.getElementById('debugPanel').style.display='none';

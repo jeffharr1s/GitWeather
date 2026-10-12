@@ -5,6 +5,7 @@ Details on how it's built, the check commands and deployment are in [PROJECT.md]
 
 - Open it: the link above, or locally with `weather-dashboard\run-local-server.bat`.
 - API keys: enter them in the page's **Settings**. They're saved in that browser only.
+- Forecast sources: Open-Meteo and NOAA/NWS work without keys; Visual Crossing, OpenWeatherMap, and Tomorrow.io remain optional keyed sources.
 - Rain chart: probability lines overlay blue bars for expected inches per hour; at the base scale, 0.1 in lines up with 10%.
 - Telegram bot (@GitweatherBot): tap the buttons or send `/help`. It also messages you automatically about
   rain, wind, Santa Ana and heat. It runs on the PC, so the PC must be on. If it stops answering, see below.

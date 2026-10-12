@@ -28,4 +28,6 @@
   10-minute watcher task. Its hidden-launch approach was kept when the task became the always-on bot.
 - Hourly rain chart: overlay blue consensus inches-per-hour bars with provider probability lines and
   dual axes; regression tests verify the 0–1 inch alignment and expansion for heavier rain.
+- NOAA/NWS forecast source: added as the second keyless provider, including official hourly forecast
+  probability and grid quantitative precipitation; keyed providers remain optional.
 - Open: CodePulse complexity warning on weather-watcher.js shows a cached pre-refactor result until the file is saved in VS Code.
