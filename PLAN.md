@@ -23,6 +23,9 @@
 
 ## Completed
 
+- "Big forces" card: Santa Ana, ocean currents and solar wind tabs with live data, schematic maps and history
+  write-ups; helper tests in `tests/big-forces.test.js` (branch `feature/big-picture-card`).
+
 - "Everything green" hygiene pass: SRI hashes, tests, records, line endings, merged to `main` at `8682fd9` and deployed.
 - Another agent session: kept watcher config local (root `.gitignore`), and fixed and verified a hidden-window
   10-minute watcher task. Its hidden-launch approach was kept when the task became the always-on bot.

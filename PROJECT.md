@@ -11,7 +11,9 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
 - `weather-dashboard/weather-dashboard.html`: the whole app. One static HTML file with inline CSS and JS,
   no build step. Libraries from CDN: Chart.js 4.4.1, Leaflet 1.9.4 (cdnjs), satellite.js 5.0.0 (jsDelivr, SRI-pinned).
   - Data: NOAA/NWS and Open-Meteo (keyless forecast sources), Visual Crossing, OpenWeatherMap, Tomorrow.io (optional keyed sources), NOAA tides, NOAA SWPC,
-    RainViewer, CelesTrak, Launch Library 2 (all keyless).
+    RainViewer, CelesTrak, Launch Library 2, Open-Meteo Marine, NOAA SWPC solar-wind summaries (all keyless).
+  - "Big forces" card (next to Tides): live Santa Ana gauge (LAX−Tonopah pressure gap + gusts at the passes,
+    one multi-point Open-Meteo call), ocean currents + El Niño, solar wind; each tab has a "More" write-up.
   - NOAA/NWS contributes the official U.S. hourly forecast and precipitation probability without an API key.
     The dashboard averages it with Open-Meteo; keyed providers are added when configured.
   - Hourly rain chart overlays source probability lines with blue consensus precipitation bars in inches
