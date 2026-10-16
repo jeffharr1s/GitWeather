@@ -25,6 +25,7 @@
 ## Completed
 
 - v1.4.2: single "Today" section holding temperature, rain and wind charts plus summary.
+- v1.5.0: radar layers are stackable toggles with All/None; Rain and Rain 48h are mutually exclusive; wind follows the rain timeline.
 - v1.4.1: temperature popup limited to today with now/peak/cool-down summary and rain today.
 - v1.4.0: Rain today / Wind today charts under Current conditions; full forecasts moved below 7-day rain/wind.
 - v1.3.1: banners/cards 24 h only; rain and wind overviews (time, amount, speed) above the charts.
