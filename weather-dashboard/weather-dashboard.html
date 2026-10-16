@@ -2776,27 +2776,32 @@ function rainIntensityLabel(amtInPerHr){
 function stormLikelyToday(){
   return cachedSources.some(s=>(s.hourly||[]).slice(0,12).some(h=>(h.condition||'').toLowerCase().includes('thunder')));
 }
-function minsAwayText(i,curMin){const minsAway=i*60-curMin,hrs=Math.floor(minsAway/60),mins=minsAway%60;return hrs>0?(mins>0?`${hrs}h ${mins}m`:`${hrs}h`):`${mins}m`}
+function rainEtaDateTime(i,now=new Date()){
+  const elapsedSinceHour=(now.getMinutes()*60+now.getSeconds())*1000+now.getMilliseconds();
+  const eta=new Date(now.getTime()-elapsedSinceHour+i*3600000);
+  const day=eta.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  const time=eta.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+  return`${day} at ${time}`;
+}
 // hourly[0] is always "now" (see fetch normalizers, which trim off hours already past), so index i
-// maps to roughly i hours from now — used to turn "64% at some point today" into a real countdown.
+// maps to the current hour plus i — used to turn "64% at some point today" into a local day and time.
 // Always reports an ETA + intensity for the peak chance in the window, even below `threshold` — a
 // 10% "low chance" day still has a specific hour it's most likely to happen and a light/moderate/heavy
 // read, and burying that behind "Low chance (next 24h)" is exactly the complaint that got this added.
-function rainEtaText(hourly,threshold,currentPrecip){
+function rainEtaText(hourly,threshold,currentPrecip,now=new Date()){
   if(!hourly||!hourly.length)return'';
   // Live observed conditions (currentPrecip) can already show rain — e.g. it's actively sprinkling —
   // even when the forecast's current-hour bucket (hourly[0]) hasn't caught up to that yet. Check both
-  // so "it's raining right now" always wins over a stale "in ~Xh" projection.
+  // so "it's raining right now" always wins over a stale future forecast.
   const nowPct=Math.max(hourly[0].precip,currentPrecip||0);
   if(nowPct>=threshold){
     const lbl=rainIntensityLabel(hourly[0].precipAmt);
     return`${nowPct}% chance now${lbl?` — ${lbl} rain`:''} — get the umbrella out`;
   }
-  const curMin=new Date().getMinutes();
   for(let i=1;i<hourly.length;i++){
     if(hourly[i].precip>=threshold){
       const lbl=rainIntensityLabel(hourly[i].precipAmt);
-      return`${hourly[i].precip}% chance in ~${minsAwayText(i,curMin)}${lbl?` — ${lbl} rain`:''}`;
+      return`${hourly[i].precip}% chance ${rainEtaDateTime(i,now)}${lbl?` — ${lbl} rain`:''}`;
     }
   }
   // Nothing crossed threshold — fall back to the single hour with the highest chance in the window,
@@ -2804,7 +2809,7 @@ function rainEtaText(hourly,threshold,currentPrecip){
   let peakIdx=0;for(let i=1;i<hourly.length;i++)if(hourly[i].precip>hourly[peakIdx].precip)peakIdx=i;
   if(hourly[peakIdx].precip<=0)return'';
   const lbl=rainIntensityLabel(hourly[peakIdx].precipAmt);
-  const when=peakIdx===0?'now':`in ~${minsAwayText(peakIdx,curMin)}`;
+  const when=peakIdx===0?'now':rainEtaDateTime(peakIdx,now);
   return`${hourly[peakIdx].precip}% chance ${when}${lbl?` — ${lbl} rain`:''}`;
 }
 // The banner/metric-card only need a headline number, but a push notification is read standalone —
@@ -2813,13 +2818,12 @@ function rainEtaText(hourly,threshold,currentPrecip){
 // itself is enough to decide "grab an umbrella now" vs "check back in a few hours".
 function buildRainNotifBody(c,th,rainEta,aqiVal,aqiInf,expectedIn){
   const parts=[];
-  // rainEtaText now always appends an intensity suffix (" — light/moderate/heavy rain") when it has
-  // one, on both the "now" and "in ~Xh" branches — capture it separately instead of baking it into
-  // the now-vs-later alternation.
-  const m=rainEta&&rainEta.match(/^(\d+)% chance (now|in ~(.+?))(?: — (\w+) rain)?(?: — get the umbrella out)?$/);
+  // rainEtaText can append an intensity suffix (" — light/moderate/heavy rain") — capture it
+  // separately so the notification can put the weekday and time before the chance.
+  const m=rainEta&&rainEta.match(/^(\d+)% chance (now|.+?)(?: — (light|moderate|heavy) rain)?(?: — get the umbrella out)?$/);
   if(m){
-    const lbl=m[4]?` (${m[4]} rain)`:'';
-    parts.push(m[2]==='now'?`Rain likely now — ${m[1]}% chance${lbl}, grab the umbrella.`:`Rain likely in about ${m[3]} (${m[1]}% chance)${lbl}.`);
+    const lbl=m[3]?` (${m[3]} rain)`:'';
+    parts.push(m[2]==='now'?`Rain likely now — ${m[1]}% chance${lbl}, grab the umbrella.`:`Rain likely ${m[2]} (${m[1]}% chance)${lbl}.`);
   }else parts.push('Rain possible later today.');
   if(expectedIn>=0.01)parts.push(`~${expectedIn.toFixed(2)}" expected over the next 12hr.`);
   parts.push(`Currently ${c.temp}°F (feels ${c.feelsLike}°F), wind ${c.wind} mph ${windDir(c.windDir)}${c.windGust>c.wind?` (gusts ${c.windGust})`:''}.`);
@@ -2834,8 +2838,8 @@ function buildRainNotifBody(c,th,rainEta,aqiVal,aqiInf,expectedIn){
 function shortEtaLabel(eta){
   if(!eta)return'';
   if(eta.includes('now'))return'ETA now';
-  const m=eta.match(/in ~(.+)$/);
-  return m?`ETA ~${m[1]}`:'';
+  const m=eta.match(/^\d+% chance (.+?)(?: — |$)/);
+  return m?`ETA ${m[1]}`:'';
 }
 function renderRainMini(hourly,threshold,eta){
   const canvas=document.getElementById('rainMiniCanvas');if(!canvas||!hourly||!hourly.length)return;
