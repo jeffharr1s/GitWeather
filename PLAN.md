@@ -16,6 +16,7 @@
 | 6 | Docs: README troubleshooting, PROJECT, ACTION-ITEMS 1b, BACKLOG | done |
 | 7 | User taps buttons on the phone and confirms replies | todo: user |
 | 8 | Fix popup window: the PowerShell wrapper showed a window (Win11 + Windows Terminal); closing it made the 5-min keep-alive relaunch it and start a duplicate bot (409s). Now `conhost --headless` launches node directly; duplicate copies exit on repeated 409 | done |
+| 9 | Escape malformed Telegram HTML in bot replies without breaking bold formatting | done |
 
 **Acceptance criteria:** `node --test tests/` passes; each command renders on live data (dry run); the task is running with 1 bot process; the user gets replies on the phone.
 

@@ -49,6 +49,13 @@ test('unknown text gets a hint instead of silence', async () => {
   assert.match(await B.replyFor(msg('hello'), CFG, async () => ({}), NOW_S), /\/help/);
 });
 
+test('Telegram HTML preserves bold tags and escapes malformed markup and text characters', () => {
+  assert.strictEqual(
+    B.sanitizeTelegramHtml('Good <b>now</b>; malformed <> and <weather> stay visible; below < 25%, sun & moon, unclosed <b.'),
+    'Good <b>now</b>; malformed &lt;&gt; and &lt;weather&gt; stay visible; below &lt; 25%, sun &amp; moon, unclosed &lt;b.',
+  );
+});
+
 test('a data failure becomes a friendly message, not a crash', async () => {
   const reply = await B.replyFor(msg('/rain'), CFG, async () => { throw new Error('boom'); }, NOW_S);
   assert.match(reply, /Couldn't reach the weather service/);

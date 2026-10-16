@@ -20,6 +20,9 @@ const fmtTime = t => at(t).toLocaleTimeString('en-US', { hour: 'numeric', minute
 const fmtHourShort = t => at(t).toLocaleTimeString('en-US', { hour: 'numeric' }).replace(':00', '');
 const fmtDay = t => at(t).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const sanitizeTelegramHtml = text => String(text)
+  .replace(/&(?!(?:amp|lt|gt|quot|#\d+|#x[\da-f]+);)/gi, '&amp;')
+  .replace(/<\/?b>|[<>]/gi, tag => /^<\/?b>$/i.test(tag) ? tag : tag === '<' ? '&lt;' : '&gt;');
 const compass = deg => ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
 
 function log(...a) {
@@ -314,7 +317,7 @@ async function main() {
         offset = u.update_id + 1;
         const reply = await replyFor(u, cfg, load);
         if (reply) {
-          await tg(cfg, 'sendMessage', { chat_id: cfg.telegramChatId, text: reply, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: KEYBOARD });
+          await tg(cfg, 'sendMessage', { chat_id: cfg.telegramChatId, text: sanitizeTelegramHtml(reply), parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: KEYBOARD });
           log('answered:', JSON.stringify(u.message.text).slice(0, 40));
         }
       }
@@ -328,6 +331,6 @@ async function main() {
   }
 }
 
-module.exports = { makeLoader, parseCommand, replyFor, moonPhase, fmtNow, fmtToday, fmtRain, fmtWeek, fmtUv, fmtAir, fmtTides, fmtSun, fmtAlerts, COMMANDS, KEYBOARD };
+module.exports = { makeLoader, parseCommand, replyFor, sanitizeTelegramHtml, moonPhase, fmtNow, fmtToday, fmtRain, fmtWeek, fmtUv, fmtAir, fmtTides, fmtSun, fmtAlerts, COMMANDS, KEYBOARD };
 
 if (require.main === module) main().catch(e => { log('fatal:', e.stack || e.message); process.exit(1); });
