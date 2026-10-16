@@ -95,7 +95,13 @@ h1{font-size:24px;font-weight:300;letter-spacing:-0.5px}
 .last-updated{font-size:10px;opacity:0.35;margin-left:8px}
 .chart-container{position:relative;width:100%;height:280px}
 .radar-section{margin-bottom:16px}
-#radarMap{height:320px;border-radius:0 0 16px 16px}
+#radarMap{height:320px;border-radius:0 0 16px 16px;transition:height .25s}
+.radar-section.radar-large #radarMap{height:min(78vh,820px)}
+.radar-section.radar-full{position:fixed;inset:0;z-index:5000;margin:0;border-radius:0;display:flex;flex-direction:column;background:#0b1020;overflow:auto}
+.radar-section.radar-full .radar-map-wrap{flex:1;min-height:0;display:flex}
+.radar-section.radar-full #radarMap{height:auto;flex:1;border-radius:0}
+.radar-section.radar-full .radar-slider{max-width:420px}
+body.radar-full-open{overflow:hidden}
 .radar-controls{display:flex;align-items:center;gap:8px;padding:12px 20px;border-bottom:1px solid rgba(255,255,255,0.08);flex-wrap:wrap}
 .radar-controls button{background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:6px 14px;color:#fff;cursor:pointer;font-size:14px;font-family:inherit;transition:background 0.2s}
 .radar-controls button:hover{background:rgba(255,255,255,0.3)}
@@ -2322,7 +2328,33 @@ async function initRadar(){
   },600000);
 }
 function resetRadar(){if(radarMap)radarMap.setView([userLat,userLon],9,{animate:true})}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&radarMap)resetRadar()});
+// Re-measure the map after its container changes size; the wind canvas re-fits via the map's own
+// moveend handler, with an explicit nudge in case Leaflet sees no size change to report.
+function refitRadarMap(){
+  if(!radarMap)return;
+  radarMap.invalidateSize();
+  if(windField){windField.onResize();if(windField.grid)loadWindGrid(windField)}
+}
+function toggleRadarExpand(){
+  const sec=document.querySelector('.radar-section');if(!sec)return;
+  const on=sec.classList.toggle('radar-large');
+  document.getElementById('radarExpandBtn').textContent=on?'⤡ Shrink':'⤢ Expand';
+  setTimeout(refitRadarMap,280);
+  if(on)sec.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function toggleRadarFullscreen(force){
+  const sec=document.querySelector('.radar-section');if(!sec)return;
+  const on=typeof force==='boolean'?force:!sec.classList.contains('radar-full');
+  sec.classList.toggle('radar-full',on);
+  document.body.classList.toggle('radar-full-open',on);
+  document.getElementById('radarFullBtn').textContent=on?'✕ Exit full screen':'⛶ Full screen';
+  radarMap.scrollWheelZoom[on?'enable':'disable']();
+  setTimeout(refitRadarMap,50);setTimeout(refitRadarMap,300);
+}
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!radarMap)return;
+  if(document.querySelector('.radar-section.radar-full'))toggleRadarFullscreen(false);else resetRadar();
+});
 // Self-heal: if a tile actually fails to load (expired frame token, transient CDN error, etc.), pull a
 // fresh frame list once and rebuild the layer, instead of leaving the broken/placeholder tiles on
 // screen until someone notices and clicks "Reload tiles". Guarded by radarHealing so one bad batch of
@@ -3593,6 +3625,8 @@ function render(sources,con,aqiData,hist){
           <button class="btn btn-sm radar-layer-btn" data-layer="temp_new" onclick="setRadarLayer('temp_new')">Temp</button>
           <button class="btn btn-sm radar-layer-btn" data-layer="clouds_new" onclick="setRadarLayer('clouds_new')">Clouds</button>
           <button class="btn btn-sm" onclick="resetRadar()">Home</button>
+          <button class="btn btn-sm" id="radarExpandBtn" onclick="toggleRadarExpand()" title="Make the map taller">⤢ Expand</button>
+          <button class="btn btn-sm" id="radarFullBtn" onclick="toggleRadarFullscreen()" title="Full screen (Esc to exit)">⛶ Full screen</button>
         </div>
         <button class="refresh-btn" id="ref-radar" onclick="refreshRadarTiles()"><span class="refresh-icon">↻</span> Reload tiles</button>
       </div>
