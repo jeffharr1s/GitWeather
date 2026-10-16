@@ -8,7 +8,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'weather-dashboard', 'we
 const start = html.indexOf('// --- event window helpers ---');
 const end = html.indexOf('// --- end event window helpers ---');
 const ctx = {};
-vm.runInNewContext(html.slice(start, end) + '\nthis.H={eventWindow,whenPhrase,eventTimingText,unifySantaAna};', ctx);
+vm.runInNewContext(html.slice(start, end) + '\nthis.H={eventWindow,whenPhrase,eventTimingText,unifySantaAna,clip24,eventRuns,windIntensityWord};', ctx);
 const H = ctx.H;
 
 test('eventWindow: none, now, later, gap bridging, runs past forecast', () => {
@@ -33,6 +33,23 @@ test('eventTimingText wording', () => {
   assert.match(H.eventTimingText({ state: 'now', startIdx: 0, endIdx: 5, runsPastForecast: false }, 'High winds', now), /^High winds now, ending around today at 2:00 PM/);
   assert.match(H.eventTimingText({ state: 'later', startIdx: 2, endIdx: 5, runsPastForecast: false }, 'Rain', now), /^Rain starting today at 10:00 AM/);
   assert.strictEqual(H.eventTimingText({ state: 'none' }, 'Rain', now), '');
+});
+
+test('clip24 drops far events and flags ones that run past 24 h', () => {
+  const v = Array(40).fill(0);
+  for (let i = 30; i < 35; i++) v[i] = 30;
+  assert.strictEqual(H.clip24(H.eventWindow(v, 25)).state, 'none');
+  const w = Array(40).fill(0);
+  for (let i = 20; i < 30; i++) w[i] = 30;
+  const c = H.clip24(H.eventWindow(w, 25));
+  assert.deepStrictEqual([c.startIdx, c.endIdx, c.beyond], [20, 23, true]);
+  assert.match(H.eventTimingText(c, 'High winds', new Date(2026, 9, 16, 8, 44)), /continuing past the next 24 hours/);
+});
+
+test('eventRuns lists separate stretches; windIntensityWord bands', () => {
+  const v = [30, 30, 0, 0, 0, 0, 40, 40, 0, 0, 0, 0, 35];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(H.eventRuns(v, 25))), [{ startIdx: 0, endIdx: 1 }, { startIdx: 6, endIdx: 7 }, { startIdx: 12, endIdx: 12 }]);
+  assert.deepStrictEqual([25, 30, 40, 60].map(H.windIntensityWord), ['Windy', 'High', 'Very high', 'Damaging']);
 });
 
 test('unifySantaAna combines surface and pressure gradient', () => {

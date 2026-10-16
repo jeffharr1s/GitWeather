@@ -24,6 +24,7 @@
 
 ## Completed
 
+- v1.3.1: banners/cards 24 h only; rain and wind overviews (time, amount, speed) above the charts.
 - v1.3.0: unified Santa Ana status (surface + pressure gradient), wind/rain start and end times, "high winds" wording; tests in `tests/event-window.test.js`.
 - v1.2.0: "Rain 48h" radar layer (Open-Meteo model grid, slider/play to +48 h).
 - v1.1.0: rain modal/card consistent 24 h window, weekday chart axes, versioning (see PROJECT.md).

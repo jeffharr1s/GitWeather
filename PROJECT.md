@@ -78,6 +78,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 | Version | Changes |
 | --- | --- |
 | 1.2.1 | Radar time label sits right beside the slider circle |
+| 1.3.1 | Rain/wind banners and cards limited to the next 24 h; lower "what's coming" overviews (time, rain amount, wind speed) above the charts |
 | 1.3.0 | Santa Ana status unified (surface + pressure gradient); wind and rain start/end times in banners, cards and modals; "high winds" wording |
 | 1.2.0 | New "Rain 48h" radar layer: model-forecast rain up to 48 hours ahead with slider and play |
 | 1.1.0 | Rain modal and card use one 24-hour window (no more 64% beside "dry"); chart axes show weekday + hour; version shown in header |
