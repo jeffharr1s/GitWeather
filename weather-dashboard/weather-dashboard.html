@@ -105,7 +105,7 @@ body.radar-full-open{overflow:hidden}
 .radar-controls{display:flex;align-items:center;gap:8px;padding:12px 20px;border-bottom:1px solid rgba(255,255,255,0.08);flex-wrap:wrap}
 .radar-controls button{background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:6px 14px;color:#fff;cursor:pointer;font-size:14px;font-family:inherit;transition:background 0.2s}
 .radar-controls button:hover{background:rgba(255,255,255,0.3)}
-.radar-time{font-size:13px;opacity:0.7;margin-left:auto}
+.radar-time{font-size:14px;font-weight:500;opacity:1;margin-left:6px;white-space:nowrap}
 .radar-slider{flex:1;max-width:200px;-webkit-appearance:none;background:rgba(255,255,255,0.2);height:4px;border-radius:2px;outline:none}
 .radar-slider::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;cursor:pointer}
 .radar-layers{display:flex;gap:6px;margin-left:12px}
@@ -2267,7 +2267,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.2.0';
+const APP_VERSION='1.2.1';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
