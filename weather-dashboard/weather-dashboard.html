@@ -509,7 +509,9 @@ function openPrecipDetail(){
     moderate:'Real rain — umbrella recommended, roads will be wet, outdoor plans should build in cover.',
     heavy:'Heavy rain — reduced visibility and ponding are possible; consider delaying travel if you can.'
   };
-  const desc=thunder?'Lightning is possible along with the rain — the usual thunderstorm precautions apply (get indoors during active storms, avoid open areas).':(intensityLbl?intensityDesc[intensityLbl]:wetSoon?'A small chance of sprinkles, but no measurable rain is forecast.':'No rain is expected in the next 24 hours.');
+  const rainWinM=eventWindow(cachedCon.hourly.map(h=>h.precip),th.rain);
+  const rainTimingM=eventTimingText(rainWinM,'Rain');
+  const desc=(thunder?'Lightning is possible along with the rain — the usual thunderstorm precautions apply (get indoors during active storms, avoid open areas).':(intensityLbl?intensityDesc[intensityLbl]:wetSoon?'A small chance of sprinkles, but no measurable rain is forecast.':'No rain is expected in the next 24 hours.'))+(rainTimingM?` <strong>${rainTimingM}.</strong>`:'');
   document.getElementById('dayModalContent').innerHTML=`
     <h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Rain forecast</h3>
     <div style="opacity:0.6;font-size:13px;margin-bottom:16px">${document.getElementById('locationDisplay').textContent}</div>
@@ -566,7 +568,7 @@ function santaAnaExpect(){
 // Looks ahead for an approaching event, not just the current reading — hourly data (~next 24h) is
 // checked first since it's the most precise; if nothing shows up there, daily aggregates are checked
 // further out as a coarser, less-precise fallback.
-function santaAnaOutlook(){
+function santaAnaSurfaceOutlook(){
   if(!cachedCon)return null;
   const hourlyHit=(cachedCon.hourly||[]).find(h=>detectSantaAna(h.wind,h.windDir,h.humidity,h.windGust)!=='none');
   if(hourlyHit)return{when:fmtH(hourlyHit.time),precise:true};
@@ -585,7 +587,9 @@ function santaAnaDuration(){
 }
 function openLocationDetail(){
   const c=cachedCon?cachedCon.current:null;
-  const sa=c?detectSantaAna(c.wind,c.windDir,c.humidity,c.windGust):'none';
+  const bpS=bpCache.data?bpStateAt(bpCache.data):null;
+  const sa=c?unifySantaAna(detectSantaAna(c.wind,c.windDir,c.humidity,c.windGust),bpS?bpS.grad:null):'none';
+  const saPush=saTimingText(bpS);
   const dur=santaAnaDuration();
   let statusBlock;
   if(sa==='active'||sa==='possible'){
@@ -594,11 +598,11 @@ function openLocationDetail(){
       <div style="font-size:13px;line-height:1.8;opacity:0.9">
         <strong>Wind:</strong> ${c.wind} mph, gusting to ${c.windGust} mph, from ${windDir(c.windDir)} (${c.windDir}°)<br>
         <strong>Humidity:</strong> ${c.humidity}%<br>
-        <strong>Temperature:</strong> ${c.temp}°F
+        <strong>Temperature:</strong> ${c.temp}°F${bpS&&bpS.grad!=null?`<br><strong>Pressure push:</strong> ${bpS.grad.toFixed(1)} mb (LAX minus Tonopah)`:''}${saPush?`<br><strong>Timing:</strong> ${saPush}`:''}
       </div>
     </div>`;
   }else{
-    const outlook=santaAnaOutlook();
+    const outlook=santaAnaSurfaceOutlook();
     statusBlock=`<div style="font-size:13px;line-height:1.6;opacity:0.85;margin-bottom:18px"><strong>Current status: None right now.</strong> ${outlook?`Conditions look like they could turn into Santa Ana winds around <strong>${outlook.when}</strong>${outlook.precise?'':' (based on daily forecast data — coarser than hour-by-hour, so treat it as a rough heads-up)'}.`:'Nothing in the forecast right now points to Santa Ana conditions.'}</div>`;
   }
   document.getElementById('dayModalContent').innerHTML=`
@@ -2267,7 +2271,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.2.1';
+const APP_VERSION='1.3.0';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -3095,6 +3099,41 @@ function rainIntensityLabel(amtInPerHr){
 function stormLikelyToday(){
   return cachedSources.some(s=>(s.hourly||[]).slice(0,12).some(h=>(h.condition||'').toLowerCase().includes('thunder')));
 }
+// --- event window helpers ---
+// First run of hours at/above `thr` in an hourly series (index 0 = the current hour). Gaps of up to
+// `gap` quiet hours are bridged so a brief lull doesn't announce a false "it's over".
+function eventWindow(vals,thr,gap=2){
+  const s=vals.findIndex(v=>v!=null&&v>=thr);
+  if(s<0)return{state:'none',startIdx:null,endIdx:null,runsPastForecast:false};
+  let e=s;
+  for(let j=e+1;j<vals.length&&j<=e+gap+1;j++)if(vals[j]!=null&&vals[j]>=thr){e=j;j=e}
+  return{state:s===0?'now':'later',startIdx:s,endIdx:e,runsPastForecast:e===vals.length-1};
+}
+// "today at 2:00 PM (in about 3 hours)": hour index i is the top of the current hour plus i hours.
+function whenPhrase(i,now=new Date()){
+  const base=new Date(now.getTime()-((now.getMinutes()*60+now.getSeconds())*1000+now.getMilliseconds()));
+  const t=new Date(base.getTime()+i*3600000);
+  const mins=Math.max(0,Math.round((t-now)/60000));
+  const dayDiff=Math.round((new Date(t.getFullYear(),t.getMonth(),t.getDate())-new Date(now.getFullYear(),now.getMonth(),now.getDate()))/86400000);
+  const day=dayDiff<=0?'today':dayDiff===1?'tomorrow':t.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  const clock=t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+  const hrs=Math.round(mins/60);
+  const rel=mins<=0?'':mins<60?`in about ${mins} minute${mins===1?'':'s'}`:mins<1440?`in about ${hrs} hour${hrs===1?'':'s'}`:'';
+  return`${day} at ${clock}${rel?` (${rel})`:''}`;
+}
+// One sentence on when an event (wind or rain) starts and ends. `noun` e.g. "High winds", "Rain".
+function eventTimingText(w,noun,now=new Date()){
+  if(!w||w.state==='none')return'';
+  const end=w.runsPastForecast?`lasting through the end of the forecast (${whenPhrase(w.endIdx+1,now).split(' at ')[0]})`:`ending around ${whenPhrase(w.endIdx+1,now)}`;
+  return w.state==='now'?`${noun} now, ${end}`:`${noun} starting ${whenPhrase(w.startIdx,now)}, ${end}`;
+}
+// Surface readings alone miss Santa Anas that the pressure gradient (LAX minus Tonopah, mb) shows.
+function unifySantaAna(surface,grad){
+  if(surface==='active'||(grad!=null&&grad<=-5))return'active';
+  if(surface==='possible'||(grad!=null&&grad<=-2))return'possible';
+  return'none';
+}
+// --- end event window helpers ---
 function rainEtaDateTime(i,now=new Date()){
   const elapsedSinceHour=(now.getMinutes()*60+now.getSeconds())*1000+now.getMilliseconds();
   const eta=new Date(now.getTime()-elapsedSinceHour+i*3600000);
@@ -3216,7 +3255,7 @@ function renderCompoundAlert({rainIn,windIn,sa,aqiVal,aqiInf,maxRain,maxWind}){
   const el=document.getElementById('compoundAlert');if(!el)return;
   const factors=[];
   if(maxWind>=30||sa==='active')factors.push('strong wind');
-  else if(windIn)factors.push('breezy conditions');
+  else if(windIn)factors.push('high winds');
   if(maxRain>=50)factors.push('heavy rain');
   else if(rainIn)factors.push('rain');
   if(aqiVal!=null&&aqiVal>100)factors.push(aqiInf.l.toLowerCase()+' air quality');
@@ -3230,13 +3269,23 @@ function renderCompoundAlert({rainIn,windIn,sa,aqiVal,aqiInf,maxRain,maxWind}){
   document.getElementById('compoundAlertDetail').textContent=factors.slice(0,3).join(' + ');
 }
 function renderMetrics(){
-  const c=cachedCon.current,th=getThresholds(),sa=detectSantaAna(c.wind,c.windDir,c.humidity,c.windGust);
+  const c=cachedCon.current,th=getThresholds();
+  const bp=bpCache.data?bpStateAt(bpCache.data):null;
+  const sa=unifySantaAna(detectSantaAna(c.wind,c.windDir,c.humidity,c.windGust),bp?bp.grad:null);
+  const saPush=saTimingText(bp);
+  const gusts=cachedCon.hourly.map((h,i)=>Math.max(h.wind||0,h.windGust||0,i===0?Math.max(c.wind,c.windGust||0):0));
+  const windWin=eventWindow(gusts,th.wind);
+  const windSoon=windWin.state!=='none'&&windWin.startIdx<=48;
+  const windPeak=windSoon?Math.max(...gusts.slice(windWin.startIdx,windWin.endIdx+1)):0;
+  const windTiming=windSoon?eventTimingText(windWin,'High winds'):'';
+  const rainWin=eventWindow(cachedCon.hourly.map(h=>h.precip),th.rain);
+  const rainTiming=rainWin.state!=='none'&&rainWin.startIdx<=72?eventTimingText(rainWin,'Rain'):'';
   // Session-only "how long has this been going" tracker — resets on page reload since there's no
   // backend to persist true onset time; that limitation is called out in the modal text itself.
   if(sa!=='none'){if(!santaAnaSince)santaAnaSince=new Date()}else santaAnaSince=null;
   setWeatherScene(c.condition,c.wind);
   const maxRain=Math.max(c.precip,...cachedCon.hourly.slice(0,24).map(h=>h.precip));
-  const maxWind=Math.max(c.wind,c.windGust,...cachedCon.hourly.map(h=>h.wind));
+  const maxWind=windSoon?windPeak:Math.max(c.wind,c.windGust);
   const rainLvl=maxRain>=50?'danger':maxRain>=20?'warning':'good';
   const rainEta=rainEtaText(cachedCon.hourly,th.rain,c.precip);
   const windLvl=maxWind>=30?'danger':maxWind>=20?'warning':'good';
@@ -3245,10 +3294,10 @@ function renderMetrics(){
   // — this used to scan the FULL daily array (out to day 15), so a stray 8% chance ten days out could
   // fire "Rain possible" today while the metric card (rightly) showed 0%. One shared window, one number.
   const rainIn=maxRain>=th.rain;
-  const windIn=cachedCon.hourly.some(h=>h.wind>=th.wind)||c.wind>=th.wind;
+  const windIn=windSoon;
   let aqiVal=null,aqiInf=null;
   if(cachedAqi&&cachedAqi.list&&cachedAqi.list[0]){aqiVal=owmAqi(cachedAqi.list[0].main.aqi,cachedAqi.list[0].components);aqiInf=getAqiLabel(aqiVal)}
-  if(sa!=='none'){document.getElementById('santaAnaAlert').classList.add('active');document.getElementById('santaAnaAlertTitle').textContent=sa==='active'?'Santa Ana winds active':'Santa Ana conditions possible';document.getElementById('santaAnaAlertDetail').textContent=`${c.wind} mph (gusts ${c.windGust}) from ${windDir(c.windDir)}, humidity ${c.humidity}%`;if(!notifiedWind){sendNotif('Santa Ana winds!',`${c.wind} mph from ${windDir(c.windDir)}`,'sa');notifiedWind=true}}else document.getElementById('santaAnaAlert').classList.remove('active');
+  if(sa!=='none'){document.getElementById('santaAnaAlert').classList.add('active');document.getElementById('santaAnaAlertTitle').textContent=sa==='active'?'Santa Ana winds are here':'Santa Ana conditions possible';document.getElementById('santaAnaAlertDetail').textContent=`${c.wind} mph (gusts ${c.windGust}) from ${windDir(c.windDir)}, humidity ${c.humidity}%.`+(saPush?` ${saPush}.`:'')+(windTiming?` ${windTiming}.`:'');if(!notifiedWind){sendNotif('Santa Ana winds!',`${c.wind} mph from ${windDir(c.windDir)}`,'sa');notifiedWind=true}}else document.getElementById('santaAnaAlert').classList.remove('active');
   if(rainIn){document.getElementById('rainAlert').classList.add('active');document.getElementById('rainAlertTitle').textContent=maxRain>=70?'Heavy rain likely':maxRain>=40?'Rain likely':'Rain possible';
     // "Up to 91% chance" says nothing about whether that's a drizzle or a downpour — add the expected
     // accumulation over the same ~12hr window the mini sparkline shows, summed from the consensus
@@ -3258,19 +3307,20 @@ function renderMetrics(){
     // only escalate the wording to "thunderstorm" when one's likely, never duplicate the intensity word.
     const thunderEta=stormLikelyToday()?(rainEta||'').replace(/(light|moderate|heavy) rain/,'thunderstorm'):rainEta;
     document.getElementById('rainAlertDetail').textContent=(thunderEta||`Up to ${maxRain}% chance`)
+      +(rainTiming?`. ${rainTiming}`:'')
       +(expectedIn>=0.01?`, ~${expectedIn.toFixed(2)}" expected`:'');
     renderRainMini(cachedCon.hourly,th.rain,rainEta);if(!notifiedRain){sendNotif(document.getElementById('rainAlertTitle').textContent,buildRainNotifBody(c,th,rainEta,aqiVal,aqiInf,expectedIn),'rain');notifiedRain=true}}else document.getElementById('rainAlert').classList.remove('active');
-  if(windIn&&sa==='none'){document.getElementById('windAlert').classList.add('active');document.getElementById('windAlertTitle').textContent=`High winds — up to ${maxWind} mph`;document.getElementById('windAlertDetail').textContent=`From ${windDir(c.windDir)}`}else if(sa==='none')document.getElementById('windAlert').classList.remove('active');
+  if(windIn&&sa==='none'){document.getElementById('windAlert').classList.add('active');document.getElementById('windAlertTitle').textContent=`${maxWind>=40?'Very high winds':'High winds'} — gusts up to ${maxWind} mph`;document.getElementById('windAlertDetail').textContent=`From ${windDir(c.windDir)}. ${windTiming}`}else if(sa==='none')document.getElementById('windAlert').classList.remove('active');
   renderCompoundAlert({rainIn,windIn,sa,aqiVal,aqiInf,maxRain,maxWind});
   const el=document.getElementById('metricsGrid');if(!el)return;
   el.innerHTML=`
     <div class="metric-card metric-card-clickable" onclick="openTempDetail()"><div class="metric-label">Temperature</div><div class="metric-value">${c.temp}°F</div><div class="metric-sub">Feels like ${c.feelsLike}°F</div></div>
-    <div class="metric-card metric-card-clickable" style="${cardBg(rainLvl)}" onclick="openPrecipDetail()"><div class="metric-label">Rain chance</div><div class="metric-value ${rainLvl}">${maxRain}%</div><div class="metric-sub">${rainEta?(rainIn?rainEta:'Next chance: '+rainEta):(maxRain>=50?'Rain likely':maxRain>=20?'Rain possible':'Low chance')+' (next 24h)'}</div></div>
-    <div class="metric-card metric-card-clickable" style="${cardBg(windLvl)}" onclick="openWindDetail()"><div class="metric-label">Wind</div><div class="metric-value ${windLvl}">${c.wind} mph</div><div class="metric-sub">${windDir(c.windDir)} · Gusts ${c.windGust} mph</div></div>
+    <div class="metric-card metric-card-clickable" style="${cardBg(rainLvl)}" onclick="openPrecipDetail()"><div class="metric-label">Rain chance</div><div class="metric-value ${rainLvl}">${maxRain}%</div><div class="metric-sub">${rainEta?(rainIn?rainEta:'Next chance: '+rainEta):(maxRain>=50?'Rain likely':maxRain>=20?'Rain possible':'Low chance')+' (next 24h)'}${rainTiming?`<br>${rainTiming}`:''}</div></div>
+    <div class="metric-card metric-card-clickable" style="${cardBg(windLvl)}" onclick="openWindDetail()"><div class="metric-label">Wind</div><div class="metric-value ${windLvl}">${c.wind} mph</div><div class="metric-sub">${windDir(c.windDir)} · Gusts ${c.windGust} mph${windTiming?`<br>${windTiming}`:''}</div></div>
     <div class="metric-card metric-card-clickable" onclick="openHumidityDetail()"><div class="metric-label">Humidity</div><div class="metric-value">${c.humidity}%</div></div>
     ${aqiInf?`<div class="metric-card metric-card-clickable" style="${aqiVal>150?cardBg('danger'):aqiVal>100?cardBg('warning'):cardBg('good')}" onclick="openAqiDetail(${aqiVal})"><div class="metric-label">Air quality</div><div class="metric-value" style="color:${aqiInf.c}">${aqiVal}</div><div class="metric-sub">${aqiInf.l}</div><div class="aqi-bar"><div class="aqi-marker" style="left:${Math.min(aqiVal/3,100)}%"></div></div><div class="aqi-labels"><span>Good</span><span>Unhealthy</span><span>Hazardous</span></div></div>`:''}
     ${cachedUV.length?(()=>{const peakUv=Math.max(...cachedUV.map(u=>u.uv)),uvInf=getUvLabel(peakUv),peakEntry=cachedUV.find(u=>u.uv===peakUv);return`<div class="metric-card metric-card-clickable" onclick="openUvDetail()"><div class="metric-label">Peak UV index</div><div class="metric-value" style="color:${uvInf.c}">${peakUv}</div><div class="metric-sub">${uvInf.l} · peak ${fmtH(peakEntry.time)}</div></div>`})():''}
-    <div class="metric-card metric-card-clickable" style="${sa==='active'?cardBg('danger'):sa==='possible'?cardBg('warning'):cardBg('good')}" onclick="openLocationDetail()"><div class="metric-label">Santa Ana winds</div><div class="metric-value" style="font-size:14px"><span class="sa-status ${sa==='active'?'sa-active':sa==='possible'?'sa-possible':'sa-none'}">${sa==='active'?'Active':sa==='possible'?'Possible':'None'}</span></div><div class="metric-map-thumb"><img src="${mapThumbUrl(userLat,userLon)}" alt="Map of ${document.getElementById('locationDisplay').textContent}" loading="lazy"><span class="metric-map-pin">📍</span></div></div>
+    <div class="metric-card metric-card-clickable" style="${sa==='active'?cardBg('danger'):sa==='possible'?cardBg('warning'):cardBg('good')}" onclick="openLocationDetail()"><div class="metric-label">Santa Ana winds</div><div class="metric-value" style="font-size:14px"><span class="sa-status ${sa==='active'?'sa-active':sa==='possible'?'sa-possible':'sa-none'}">${sa==='active'?'Active':sa==='possible'?'Possible':'None'}</span></div>${saPush?`<div class="metric-sub">${saPush}</div>`:''}<div class="metric-map-thumb"><img src="${mapThumbUrl(userLat,userLon)}" alt="Map of ${document.getElementById('locationDisplay').textContent}" loading="lazy"><span class="metric-map-pin">📍</span></div></div>
     <div class="metric-card metric-card-clickable" onclick="toggleSettings()"><div class="metric-label">Sources</div><div class="metric-value">${cachedSources.length}</div><div class="metric-sub">${cachedSources.map(s=>s.source).join(', ')}</div></div>`;
   renderTodayTips(c,cachedCon.daily[0],sa,th);
   renderAnomalies(c,cachedCon.daily[0],cachedHist);
@@ -3481,7 +3531,7 @@ const BP_POINTS=[
 function santaAnaLevel(grad){
   if(grad==null||isNaN(grad))return{l:'Unknown',c:'#9ca3af',d:'Pressure data unavailable.'};
   if(grad>-2)return{l:'No Santa Ana',c:'#69db7c',d:'Coast and desert pressure are close or the coast is higher, so air isn\'t being pushed offshore.'};
-  if(grad>-5)return{l:'Weak offshore push',c:'#ffd43b',d:'Some offshore flow: breezy in the canyons and passes, light elsewhere.'};
+  if(grad>-5)return{l:'Weak offshore push',c:'#ffd43b',d:'Some offshore flow: gusty in the canyons and passes, light elsewhere.'};
   if(grad>-8)return{l:'Moderate Santa Ana',c:'#ff922b',d:'Classic Santa Ana: gusty canyons and passes, very dry air, elevated fire danger.'};
   return{l:'Strong Santa Ana',c:'#ff6b6b',d:'Strong event: damaging gusts in the canyons and passes, single-digit humidity, high fire danger.'};
 }
@@ -3527,6 +3577,7 @@ async function fetchBigForces(force){
   const num=v=>v==null||v===''||!isFinite(Number(v))?null:Number(v);
   const data={pts,wind:Array.isArray(wind)?wind:null,marine,sw:{speed:num(swSpeed?.[0]?.proton_speed),bt:num(swMag?.[0]?.bt),bz:num(swMag?.[0]?.bz_gsm)}};
   bpCache={ts:Date.now(),data};
+  if(cachedCon)renderMetrics();
   return data;
 }
 async function renderBigForces(force){
@@ -3546,6 +3597,14 @@ function bpStateAt(d){
   return{by,times,nowIdx,grad,outlook:santaAnaOutlook(times,by.lax.hourly.pressure_msl||[],by.tph.hourly.pressure_msl||[],nowIdx)};
 }
 function bpWhen(t){const d=new Date(t);return d.toLocaleDateString('en-US',{weekday:'short'})+' '+d.toLocaleTimeString('en-US',{hour:'numeric'})}
+// When the offshore (Santa Ana) push starts/ends, from the pressure-gradient outlook.
+function saTimingText(bp){
+  if(!bp||!bp.outlook)return'';
+  const o=bp.outlook,t=bp.times;
+  if(o.untilIdx!=null)return o.runsPastForecast?'Offshore push continues through the end of the forecast':`Offshore push expected to ease around ${bpWhen(t[o.untilIdx])}`;
+  if(o.startsIdx!=null)return`Offshore push builds around ${bpWhen(t[o.startsIdx])}`;
+  return'';
+}
 function santaAnaSvg(s){
   const W=360,H=230,P=(la,lo)=>bpProject(la,lo,W,H),pt=a=>a.map(([la,lo])=>P(la,lo).map(n=>n.toFixed(1)).join(',')).join(' ');
   const coast=[[34.30,-119.45],[34.27,-119.27],[34.15,-119.2],[34.09,-119.06],[34.04,-118.85],[34.03,-118.68],[34.01,-118.50],[33.86,-118.40],[33.77,-118.42],[33.71,-118.29],[33.75,-118.15],[33.66,-118.02],[33.60,-117.88],[33.54,-117.79],[33.46,-117.70],[33.39,-117.59],[33.25,-117.45]];
