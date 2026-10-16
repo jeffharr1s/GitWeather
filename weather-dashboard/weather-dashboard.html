@@ -2363,13 +2363,73 @@ let windField=null;
 const WIND_COLORS=[[0,'#bfe9ff'],[8,'#7dffb0'],[15,'#ffe94d'],[25,'#ff9a3c'],[40,'#ff4d4d'],[60,'#d94dff']];
 function windColor(mph){let c=WIND_COLORS[0][1];for(const[t,col]of WIND_COLORS)if(mph>=t)c=col;return c}
 function windVector(speed,dirDeg){const r=dirDeg*Math.PI/180;return{u:-speed*Math.sin(r),v:-speed*Math.cos(r)}}
-function sampleWindGrid(g,lat,lng){
+// Hourly forecast grids (g.hours[h] = {u,v}) blended linearly between neighbouring hours, so scrubbing
+// or playing the time slider changes the wind smoothly instead of jumping hour to hour.
+function sampleWindGrid(g,lat,lng,t){
+  const h0=Math.max(0,Math.min(g.hours.length-1,Math.floor(t))),h1=Math.min(g.hours.length-1,h0+1),f=Math.max(0,Math.min(1,t-h0));
+  const a=sampleWindCell(g,g.hours[h0],lat,lng);
+  if(h1===h0||f===0)return a;
+  const b=sampleWindCell(g,g.hours[h1],lat,lng);
+  return{u:a.u+(b.u-a.u)*f,v:a.v+(b.v-a.v)*f};
+}
+function sampleWindCell(g,arrs,lat,lng){
   const b=g.bounds,fx=Math.max(0,Math.min(g.cols-1,(lng-b.getWest())/(b.getEast()-b.getWest())*(g.cols-1)));
   const fy=Math.max(0,Math.min(g.rows-1,(lat-b.getSouth())/(b.getNorth()-b.getSouth())*(g.rows-1)));
   const x0=Math.min(g.cols-2,Math.floor(fx)),y0=Math.min(g.rows-2,Math.floor(fy)),tx=fx-x0,ty=fy-y0;
   const at=(a,x,y)=>a[y*g.cols+x];
   const mix=a=>(at(a,x0,y0)*(1-tx)+at(a,x0+1,y0)*tx)*(1-ty)+(at(a,x0,y0+1)*(1-tx)+at(a,x0+1,y0+1)*tx)*ty;
-  return{u:mix(g.u),v:mix(g.v)};
+  return{u:mix(arrs.u),v:mix(arrs.v)};
+}
+const WIND_HOURS=24;
+function windTimeLabel(wf){
+  if(!wf.grid)return'Loading wind…';
+  const h=Math.round(wf.t),clock=new Date((wf.grid.t0+h*3600)*1000).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'});
+  return h===0?`Now · ${clock}`:`${clock} (forecast)`;
+}
+function updateWindArrows(wf){
+  if(!wf.grid)return;
+  const g=wf.grid,h=Math.max(0,Math.min(g.hours.length-1,Math.round(wf.t)));
+  if(wf.arrowHour===h)return;
+  wf.arrowHour=h;wf.arrows.clearLayers();
+  g.pts.forEach((pt,i)=>{
+    const s=g.hours[h].spd[i],dir=g.hours[h].dir[i];
+    L.marker([pt[0],pt[1]],{interactive:false,keyboard:false,icon:L.divIcon({className:'wind-arrow',iconSize:[34,34],
+      html:`<div style="text-align:center;color:${windColor(s)};text-shadow:0 0 3px #000,0 0 3px #000;font-weight:700;line-height:1"><div style="font-size:20px;transform:rotate(${dir+180}deg)">↑</div><div style="font-size:11px">${Math.round(s)}</div></div>`})}).addTo(wf.arrows);
+  });
+}
+// Moves the wind clock (0..24 forecast hours) and keeps slider, label, arrows and — when paused —
+// the static streamlines in sync with it.
+function setWindTime(t){
+  const wf=windField;if(!wf)return;
+  wf.t=Math.max(0,Math.min(WIND_HOURS,t));
+  const slider=document.getElementById('radarSlider');if(slider)slider.value=Math.round(-180+wf.t/WIND_HOURS*360);
+  setRadarTimeLabel(windTimeLabel(wf));
+  updateWindArrows(wf);
+  if(!radarPlaying||wf.reduced)drawWindStatic(wf);
+}
+// Particle step: px per frame per mph. Kept small so 20-30 mph reads as a steady drift, not a blur.
+const WIND_PX_PER_MPH=0.05;
+function stepWindParticle(wf,p){
+  const ll=radarMap.containerPointToLatLng([p.x,p.y]),w=sampleWindGrid(wf.grid,ll.lat,ll.lng,wf.t);
+  p.px=p.x;p.py=p.y;p.x+=w.u*WIND_PX_PER_MPH;p.y-=w.v*WIND_PX_PER_MPH;p.age++;
+  return Math.hypot(w.u,w.v);
+}
+// Paused view: instead of freezing mid-animation, draw each particle's short path through the current
+// field once, so the map still reads as flow lines for whatever hour the slider is on.
+function drawWindStatic(wf){
+  if(!wf.grid)return;
+  const ctx=wf.ctx;ctx.clearRect(0,0,wf.canvas.width,wf.canvas.height);
+  ctx.lineWidth=1.8;ctx.lineCap='round';
+  for(const p of wf.particles){
+    const q={x:p.x,y:p.y,px:p.x,py:p.y,age:0};
+    for(let i=0;i<24;i++){
+      const spd=stepWindParticle(wf,q);
+      ctx.strokeStyle=windColor(spd);ctx.globalAlpha=1-i/28;
+      ctx.beginPath();ctx.moveTo(q.px,q.py);ctx.lineTo(q.x,q.y);ctx.stroke();
+      if(q.x<0||q.y<0||q.x>wf.canvas.width||q.y>wf.canvas.height)break;
+    }
+  }
+  ctx.globalAlpha=1;
 }
 async function loadWindGrid(wf){
   const b=radarMap.getBounds().pad(0.1),rows=6,cols=8,lats=[],lons=[];
@@ -2379,36 +2439,40 @@ async function loadWindGrid(wf){
   }
   const token=++wf.token;
   try{
-    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=mph`);
+    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m&forecast_days=3&timeformat=unixtime&wind_speed_unit=mph`);
     if(!res.ok)throw new Error('HTTP '+res.status);
     let d=await res.json();if(!Array.isArray(d))d=[d];
     if(wf.stopped||token!==wf.token)return;
-    const g={bounds:b,rows,cols,u:[],v:[]};
-    wf.arrows.clearLayers();
-    d.forEach((p,i)=>{
-      const s=p.current.wind_speed_10m||0,dir=p.current.wind_direction_10m||0,vec=windVector(s,dir);
-      g.u.push(vec.u);g.v.push(vec.v);
-      L.marker([lats[i],lons[i]],{interactive:false,keyboard:false,icon:L.divIcon({className:'wind-arrow',iconSize:[34,34],
-        html:`<div style="text-align:center;color:${windColor(s)};text-shadow:0 0 3px #000,0 0 3px #000;font-weight:700;line-height:1"><div style="font-size:20px;transform:rotate(${dir+180}deg)">↑</div><div style="font-size:11px">${Math.round(s)}</div></div>`})}).addTo(wf.arrows);
-    });
-    wf.grid=g;
-    setRadarTimeLabel('Live wind · mph');
+    const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=Math.max(0,times.findIndex(x=>x>=t0));
+    const g={bounds:b,rows,cols,t0:times[start],pts:lats.map((la,i)=>[la,lons[i]]),hours:[]};
+    for(let h=0;h<=WIND_HOURS&&start+h<times.length;h++){
+      const e={u:[],v:[],spd:[],dir:[]};
+      d.forEach(p=>{
+        const s=p.hourly.wind_speed_10m[start+h]||0,dir=p.hourly.wind_direction_10m[start+h]||0,vec=windVector(s,dir);
+        e.u.push(vec.u);e.v.push(vec.v);e.spd.push(s);e.dir.push(dir);
+      });
+      g.hours.push(e);
+    }
+    wf.grid=g;wf.arrowHour=-1;
+    wf.t=Math.min(wf.t,g.hours.length-1);
+    setWindTime(wf.t);
   }catch(e){log('err','Wind map','Wind grid fetch failed',e.message)}
 }
 function startWindField(){
   const container=radarMap.getContainer(),canvas=document.createElement('canvas');
   canvas.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:401';
   container.appendChild(canvas);
-  const wf=windField={canvas,ctx:canvas.getContext('2d'),grid:null,particles:[],token:0,stopped:false,raf:0,
+  const wf=windField={canvas,ctx:canvas.getContext('2d'),grid:null,particles:[],token:0,stopped:false,raf:0,t:0,arrowHour:-1,
     arrows:L.layerGroup().addTo(radarMap),
     reduced:window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches};
   const seed=p=>{const s=radarMap.getSize();p.x=Math.random()*s.x;p.y=Math.random()*s.y;p.age=Math.floor(Math.random()*60);p.max=60+Math.floor(Math.random()*60);p.px=p.x;p.py=p.y};
   const resize=()=>{const s=radarMap.getSize();canvas.width=s.x;canvas.height=s.y;
     const n=Math.max(150,Math.min(700,Math.round(s.x*s.y/1800)));
-    wf.particles=Array.from({length:n},()=>{const p={};seed(p);return p})};
+    wf.particles=Array.from({length:n},()=>{const p={};seed(p);return p});
+    if(!radarPlaying||wf.reduced)drawWindStatic(wf)};
   resize();
   wf.onResize=resize;
-  wf.onMoveStart=()=>{canvas.style.opacity='0';wf.arrows.clearLayers()};
+  wf.onMoveStart=()=>{canvas.style.opacity='0';wf.arrows.clearLayers();wf.arrowHour=-1};
   wf.onMoveEnd=()=>{resize();canvas.style.opacity='1';loadWindGrid(wf)};
   radarMap.on('movestart zoomstart',wf.onMoveStart);
   radarMap.on('moveend',wf.onMoveEnd);
@@ -2418,16 +2482,15 @@ function startWindField(){
   const frame=()=>{
     if(wf.stopped)return;
     wf.raf=requestAnimationFrame(frame);
-    if(!wf.grid||wf.reduced)return;
+    // Streaks only animate while Play is on; paused shows the static flow lines from drawWindStatic.
+    if(!wf.grid||wf.reduced||!radarPlaying)return;
     ctx.globalCompositeOperation='destination-out';
-    ctx.fillStyle='rgba(0,0,0,0.07)';
+    ctx.fillStyle='rgba(0,0,0,0.05)';
     ctx.fillRect(0,0,canvas.width,canvas.height);
     ctx.globalCompositeOperation='source-over';
     ctx.lineWidth=1.8;ctx.lineCap='round';
     for(const p of wf.particles){
-      const ll=radarMap.containerPointToLatLng([p.x,p.y]),w=sampleWindGrid(wf.grid,ll.lat,ll.lng),spd=Math.hypot(w.u,w.v);
-      p.px=p.x;p.py=p.y;
-      p.x+=w.u*0.15;p.y-=w.v*0.15;p.age++;
+      const spd=stepWindParticle(wf,p);
       ctx.strokeStyle=windColor(spd);
       ctx.beginPath();ctx.moveTo(p.px,p.py);ctx.lineTo(p.x,p.y);ctx.stroke();
       if(p.age>p.max||p.x<0||p.y<0||p.x>canvas.width||p.y>canvas.height)seed(p);
@@ -2452,7 +2515,8 @@ function setRadarLayer(type){
   if(type==='wind_new'){
     radarLayer=null;
     startWindField();
-    setRadarTimeLabel('Live wind · mph');
+    document.getElementById('radarSlider').value=-180;
+    setRadarTimeLabel('Loading wind…');
   }else if(type==='precipitation_new'&&rainviewerFrames.length){
     rainviewerFrameIndex=rainviewerNowIndex;
     radarLayer=getOrCreateFrameLayer(rainviewerFrameIndex);
@@ -2468,6 +2532,7 @@ function setRadarLayer(type){
   }
   document.querySelectorAll('.radar-layer-btn').forEach(b=>{b.classList.toggle('btn-active',b.dataset.layer===type)});
   updateRadarLegend(type);
+  if(radarPlaying){clearInterval(radarInterval);startRadarPlayback()}
 }
 // Slider/play only actually scrub real frames for the Rain layer (RainViewer gives us real past +
 // nowcast frames); other layers keep showing "now" since OWM's free tiles have no time dimension.
@@ -2493,6 +2558,7 @@ function preloadRainviewerFrames(){
   rainviewerFrames.forEach((_,i)=>getOrCreateFrameLayer(i));
 }
 function scrubRadarSlider(val){
+  if(currentRadarType==='wind_new'){setWindTime((Number(val)+180)/360*WIND_HOURS);return}
   if(currentRadarType!=='precipitation_new'||!rainviewerFrames.length)return;
   const pct=(val-(-180))/360,idx=Math.round(pct*(rainviewerFrames.length-1));
   setRainviewerFrameIndex(idx);
@@ -2531,8 +2597,24 @@ function updateRadarLegend(type){
 }
 function toggleRadarPlay(){
   const btn=document.getElementById('radarPlayBtn');
-  if(radarPlaying){clearInterval(radarInterval);radarPlaying=false;btn.textContent='▶';btn.classList.remove('btn-active');return}
+  if(radarPlaying){
+    clearInterval(radarInterval);radarPlaying=false;btn.textContent='▶';btn.classList.remove('btn-active');
+    if(windField)setWindTime(windField.t);
+    return;
+  }
   radarPlaying=true;btn.textContent='⏸';btn.classList.add('btn-active');
+  startRadarPlayback();
+}
+function startRadarPlayback(){
+  if(currentRadarType==='wind_new'){
+    // One forecast hour per second, looping 0..24h; the slider, clock label and arrows follow along.
+    radarInterval=setInterval(()=>{
+      const wf=windField;if(!wf||!wf.grid)return;
+      const max=wf.grid.hours.length-1;
+      setWindTime(wf.t>=max?0:Math.min(max,wf.t+0.1));
+    },100);
+    return;
+  }
   if(currentRadarType==='precipitation_new'&&rainviewerFrames.length){
     // Starts at NOW and plays forward into the nowcast/forecast frames first — that's the part worth
     // seeing live, not the past. It only wraps back into the past frames after exhausting the future
