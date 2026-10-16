@@ -37,7 +37,8 @@ async function fetchForecast(lat, lon) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
     `&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation` +
     `&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m` +
-    `&forecast_days=1&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
+    // 2 days so a late-evening run still sees the hours after midnight.
+    `&forecast_days=2&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
   const r = await fetch(url);
   if (!r.ok) throw new Error(`Open-Meteo HTTP ${r.status}`);
   return r.json();
@@ -65,10 +66,19 @@ function shouldFire(state, key, cooldownMin) {
 
 const fmtHour = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
-function nextHours(hourly, n) {
-  // hourly[0] is the current hour with forecast_days=1&timezone=auto
+// Local "YYYY-MM-DDTHH" for the current hour, matching Open-Meteo's timezone=auto timestamps.
+function localHourIso(d = new Date()) {
+  const p = x => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}`;
+}
+
+// Open-Meteo's hourly series always starts at local midnight, so find the current hour first —
+// `nowIso` is current.time from the same response (e.g. "2026-10-10T17:45").
+function nextHours(hourly, n, nowIso = localHourIso()) {
+  const start = hourly.time.findIndex(t => t.slice(0, 13) >= nowIso.slice(0, 13));
+  if (start < 0) return [];
   const at = (arr, i) => arr?.[i] ?? 0;
-  return Array.from({ length: n }, (_, i) => ({
+  return Array.from({ length: n }, (_, k) => start + k).map(i => ({
     time: hourly.time[i],
     precip: at(hourly.precipitation_probability, i),
     wind: at(hourly.wind_speed_10m, i),
@@ -104,15 +114,12 @@ function checkHeat(hours, cfg, ready) {
   return { key: 'heat', text: `Heat watch: ${Math.round(hit.temp)}°F around ${fmtHour(hit.time)}.` };
 }
 
-async function main() {
-  const cfg = loadConfig();
-  if (!cfg.telegramToken || !cfg.telegramChatId) {
-    console.error('config.json is missing telegramToken/telegramChatId.');
-    process.exit(1);
-  }
+// One alert pass: fetch, check, send, persist cooldowns. Used by main() (scheduled one-shot) and by
+// telegram-bot.js (every 10 min inside the always-on bot).
+async function runAlerts(cfg) {
   const state = loadState();
   const data = await fetchForecast(cfg.lat, cfg.lon);
-  const hours = nextHours(data.hourly, 6);
+  const hours = nextHours(data.hourly, 6, data.current?.time);
   const ready = key => shouldFire(state, key, cfg.alertCooldownMinutes);
 
   const messages = [
@@ -128,6 +135,22 @@ async function main() {
   }
   if (!messages.length) console.log('No new alerts.');
   saveState(state);
+  return messages;
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+function requireTelegramConfig(cfg) {
+  if (!cfg.telegramToken || !cfg.telegramChatId) {
+    console.error('config.json is missing telegramToken/telegramChatId.');
+    process.exit(1);
+  }
+}
+
+async function main() {
+  const cfg = loadConfig();
+  requireTelegramConfig(cfg);
+  await runAlerts(cfg);
+}
+
+module.exports = { loadConfig, requireTelegramConfig, runAlerts, sendTelegram, detectSantaAna, nextHours, localHourIso, fmtHour };
+
+if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

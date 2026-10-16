@@ -10,14 +10,24 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
 
 - `weather-dashboard/weather-dashboard.html`: the whole app. One static HTML file with inline CSS and JS,
   no build step. Libraries from CDN: Chart.js 4.4.1, Leaflet 1.9.4 (cdnjs), satellite.js 5.0.0 (jsDelivr, SRI-pinned).
-  - Data: Visual Crossing, OpenWeatherMap, Tomorrow.io (keyed), Open-Meteo, NOAA tides, NOAA SWPC,
+  - Data: NOAA/NWS and Open-Meteo (keyless forecast sources), Visual Crossing, OpenWeatherMap, Tomorrow.io (optional keyed sources), NOAA tides, NOAA SWPC,
     RainViewer, CelesTrak, Launch Library 2 (all keyless).
+  - NOAA/NWS contributes the official U.S. hourly forecast and precipitation probability without an API key.
+    The dashboard averages it with Open-Meteo; keyed providers are added when configured.
+  - Hourly rain chart overlays source probability lines with blue consensus precipitation bars in inches
+    per hour; 0.1 inch aligns with 10% on the 0–1 inch/0–100% scales.
   - API keys and Telegram credentials are entered in the page's Settings and stored in that browser's
     localStorage only. They are never in the repo or the deployed files.
   - Quota note: Visual Crossing ≈ 2 refreshes/day on the free plan (~360 records per call, 1000/day).
-- `weather-dashboard/watcher/`: `weather-watcher.js` (Node 18+, no dependencies) checks Open-Meteo and
-  sends Telegram alerts. `install-task.ps1` registers it in Windows Task Scheduler every 10 min.
-  `config.json` and `state.json` are local only (gitignored); `config.example.json` is the template.
+- `weather-dashboard/watcher/` (Node 18+, no dependencies; needs the PC on):
+  - `telegram-bot.js`: always-on Telegram bot. Answers `/now /today /rain /week /uv /air /tides /sun /alerts /help`
+    (plus tap buttons) via long-polling, only for the configured chat. Runs the alert check every 10 min.
+    Data: Open-Meteo forecast + air quality, NOAA tides (keyless).
+  - `weather-watcher.js`: the alert check (rain/wind/Santa Ana/heat over the next 6 hours, cooldown per
+    category in `state.json`). Used by the bot; can still be run once by hand.
+  - `install-task.ps1`: registers Task Scheduler task `GitWeatherWatcher`. It starts the bot hidden at logon
+    and re-launches it within 5 min if it stops, never 2 copies. The script prints the restart and remove commands.
+  - `config.json`, `state.json` and `bot.log` are local only (gitignored); `config.example.json` is the template.
 - `weather-dashboard/run-local-server.bat`: serves the folder at <http://localhost:8642> (Python).
 
 ## Verified commands
@@ -27,9 +37,9 @@ built-in runner (Node 18+, no dependencies).
 
 | Check | Command |
 | --- | --- |
-| Regression tests (watcher alerts, CDN fingerprints present) | `node --test tests/` |
+| Regression tests (watcher alerts, bot commands/formatting, NOAA/Open-Meteo source wiring, CDN fingerprints present) | `node --test tests/` |
 | CDN fingerprints still match live files (needs internet) | `node tests/check-cdn-online.js` |
-| Watcher syntax | `node --check weather-dashboard/watcher/weather-watcher.js` |
+| Watcher and bot syntax | `node --check weather-dashboard/watcher/weather-watcher.js` and `.../telegram-bot.js` |
 | JSON validity | `node -e "JSON.parse(require('fs').readFileSync('weather-dashboard/vercel.json','utf8'))"` (same for `watcher/config.example.json`) |
 | Dashboard script syntax | compile each inline `<script>` with Node `vm.Script` (no execution) |
 | Install script parse | PowerShell `[System.Management.Automation.Language.Parser]::ParseFile(...)` |

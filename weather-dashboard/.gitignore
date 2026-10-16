@@ -5,3 +5,4 @@ watcher/config.json
 watcher/state.json
 .vercel
 .env*
+watcher/bot.log

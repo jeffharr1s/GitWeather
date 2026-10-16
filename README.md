@@ -5,7 +5,27 @@ Details on how it's built, the check commands and deployment are in [PROJECT.md]
 
 - Open it: the link above, or locally with `weather-dashboard\run-local-server.bat`.
 - API keys: enter them in the page's **Settings**. They're saved in that browser only.
-- Background Telegram alerts: see `weather-dashboard/watcher/` and ACTION-ITEMS.md item 1.
+- Forecast sources: Open-Meteo and NOAA/NWS work without keys; Visual Crossing, OpenWeatherMap, and Tomorrow.io remain optional keyed sources.
+- Rain chart: probability lines overlay blue bars for expected inches per hour; at the base scale, 0.1 in lines up with 10%.
+- Telegram bot (@GitweatherBot): tap the buttons or send `/help`. It also messages you automatically about
+  rain, wind, Santa Ana and heat. It runs on the PC, so the PC must be on. If it stops answering, see below.
+
+## Troubleshooting: Telegram bot doesn't answer
+
+1. Is the PC on and logged in? The bot runs there.
+2. Check it's running: `Get-ScheduledTask -TaskName GitWeatherWatcher | Get-ScheduledTaskInfo`. It should show
+   last result `267009` (running). Then read `weather-dashboard\watcher\bot.log`.
+3. Messages older than 15 minutes are skipped on purpose (so it doesn't answer a backlog). Send the command again.
+4. Restart it: re-run `weather-dashboard\watcher\install-task.ps1`. That replaces and starts the task.
+
+**A blank PowerShell or Terminal window keeps popping up?** That's an old version of the task. It used a
+"hidden" PowerShell wrapper, which Windows 11 shows anyway, and closing it made the task relaunch every
+5 minutes. Fix it by running this once in PowerShell. It stops the old copies and reinstalls the windowless version:
+
+```powershell
+cd D:\Dev\GitWeather\weather-dashboard\watcher
+.\install-task.ps1
+```
 
 ---
 
