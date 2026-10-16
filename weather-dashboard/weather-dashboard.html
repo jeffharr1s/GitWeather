@@ -2300,7 +2300,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.5.0';
+const APP_VERSION='1.5.1';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -2682,6 +2682,11 @@ function toggleRadarOverlay(type){
     if(type==='precipitation_new')radarActive.delete('rain_fc');
   }
   applyRadarLayers();
+}
+// "Now" view: paused at the present with every layer on; individual layers can then be toggled off/on.
+function showRadarNow(){
+  if(radarPlaying)toggleRadarPlay();
+  setRadarOverlays(['precipitation_new','wind_new','temp_new','clouds_new']);
 }
 function setRadarOverlays(types){radarActive=new Set(types);applyRadarLayers()}
 function setRadarLayer(type){setRadarOverlays([type])}
@@ -3926,6 +3931,7 @@ function render(sources,con,aqiData,hist){
       <h2 style="font-size:16px;font-weight:400">Radar map</h2>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <div class="radar-layers">
+          <button class="btn btn-sm" onclick="showRadarNow()" title="Current conditions: pause, jump to the present and turn every layer on">Now</button>
           <button class="btn btn-sm radar-layer-btn btn-active" data-layer="precipitation_new" onclick="toggleRadarOverlay('precipitation_new')" title="Toggle live radar rain">Rain</button>
           <button class="btn btn-sm radar-layer-btn" data-layer="rain_fc" onclick="toggleRadarOverlay('rain_fc')" title="Model-forecast rain up to 48 hours ahead (replaces Rain)">Rain 48h</button>
           <button class="btn btn-sm radar-layer-btn" data-layer="wind_new" onclick="toggleRadarOverlay('wind_new')" title="Toggle wind">Wind</button>
