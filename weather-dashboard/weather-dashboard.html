@@ -492,24 +492,30 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 function openPrecipDetail(){
   const c=cachedCon.current,th=getThresholds();
   const rainEta=rainEtaText(cachedCon.hourly,th.rain,c.precip);
-  const maxRain=Math.max(c.precip,...cachedCon.hourly.map(h=>h.precip),...cachedCon.daily.slice(0,2).map(d=>d.precip));
-  const expectedIn=Math.round(cachedCon.hourly.slice(0,12).reduce((s,h)=>s+(h.precipAmt||0),0)*100)/100;
-  const peakAmt=Math.max(c.precipAmt||0,...cachedCon.hourly.slice(0,12).map(h=>h.precipAmt||0));
+  // Everything headline-level (big %, title, description, accumulation) describes the same window:
+  // the next 24 hours. Later rain is reported separately with its real date, never mixed in.
+  const win=cachedCon.hourly.slice(0,24);
+  const maxRain=Math.max(c.precip,...win.map(h=>h.precip));
+  const expectedIn=Math.round(win.reduce((s,h)=>s+(h.precipAmt||0),0)*100)/100;
+  const peakAmt=Math.max(c.precipAmt||0,...win.map(h=>h.precipAmt||0));
   const intensityLbl=rainIntensityLabel(peakAmt);
   const thunder=stormLikelyToday();
-  const typeLbl=thunder?'Thunderstorm':intensityLbl?intensityLbl[0].toUpperCase()+intensityLbl.slice(1)+' rain':'No measurable rain expected';
+  const wetSoon=maxRain>=th.rain;
+  const typeLbl=thunder?'Thunderstorm':intensityLbl?intensityLbl[0].toUpperCase()+intensityLbl.slice(1)+' rain':wetSoon?'Low chance of rain':'Dry for the next 24 hours';
+  let peakIdx=0;cachedCon.hourly.forEach((h,i)=>{if(h.precip>cachedCon.hourly[peakIdx].precip)peakIdx=i});
+  const peakLater=peakIdx>=24&&cachedCon.hourly[peakIdx].precip>maxRain?`Highest chance in the forecast: ${cachedCon.hourly[peakIdx].precip}% ${rainEtaDateTime(peakIdx)}`:'';
   const intensityDesc={
     light:'A steady drizzle to light rain — a jacket or umbrella is enough, no need to change plans.',
     moderate:'Real rain — umbrella recommended, roads will be wet, outdoor plans should build in cover.',
     heavy:'Heavy rain — reduced visibility and ponding are possible; consider delaying travel if you can.'
   };
-  const desc=thunder?'Lightning is possible along with the rain — the usual thunderstorm precautions apply (get indoors during active storms, avoid open areas).':(intensityLbl?intensityDesc[intensityLbl]:'The forecast stays dry — any chance shown is low and brief.');
+  const desc=thunder?'Lightning is possible along with the rain — the usual thunderstorm precautions apply (get indoors during active storms, avoid open areas).':(intensityLbl?intensityDesc[intensityLbl]:wetSoon?'A small chance of sprinkles, but no measurable rain is forecast.':'No rain is expected in the next 24 hours.');
   document.getElementById('dayModalContent').innerHTML=`
     <h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Rain forecast</h3>
     <div style="opacity:0.6;font-size:13px;margin-bottom:16px">${document.getElementById('locationDisplay').textContent}</div>
-    <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px"><div style="font-size:32px;font-weight:300;color:${maxRain>=50?'#ff6b6b':maxRain>=20?'#ffd43b':'#69db7c'}">${maxRain}%</div><div><div style="font-weight:500">${typeLbl}</div><div style="font-size:12px;opacity:0.6">${rainEta||'No rain expected in the next 24h'}</div></div></div>
+    <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px"><div style="font-size:32px;font-weight:300;color:${maxRain>=50?'#ff6b6b':maxRain>=20?'#ffd43b':'#69db7c'}">${maxRain}%</div><div><div style="font-weight:500">${typeLbl}</div><div style="font-size:12px;opacity:0.6">Next 24 hours · ${rainEta?(wetSoon?rainEta:'Next chance: '+rainEta):'no rain in the forecast'}</div>${peakLater?`<div style="font-size:12px;opacity:0.6">${peakLater}</div>`:''}</div></div>
     <div style="font-size:13px;line-height:1.6;opacity:0.85;margin-bottom:14px">${desc}</div>
-    ${expectedIn>=0.01?`<div style="background:rgba(255,255,255,0.05);border-radius:8px;padding:12px 14px;margin-bottom:18px"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:4px">Expected accumulation</div><div style="font-size:20px;font-weight:500">~${expectedIn.toFixed(2)}"</div><div style="font-size:12px;opacity:0.6">Summed over the next 12 hours</div></div>`:''}
+    ${expectedIn>=0.01?`<div style="background:rgba(255,255,255,0.05);border-radius:8px;padding:12px 14px;margin-bottom:18px"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:4px">Expected accumulation</div><div style="font-size:20px;font-weight:500">~${expectedIn.toFixed(2)}"</div><div style="font-size:12px;opacity:0.6">Summed over the next 24 hours</div></div>`:''}
     <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:6px">Rain chance and expected amount by hour · blue bars are inches per hour (0.1 in = 10% of the 1-inch scale)</div>
     <div id="precipTogglesModal" style="margin-bottom:10px"></div><div class="chart-container" style="height:340px"><canvas id="precipChartModal"></canvas></div>`;
   document.getElementById('dayModalBackdrop').classList.add('active');
@@ -2260,6 +2266,14 @@ function getIcon(c){c=(c||'').toLowerCase();if(c.includes('clear')||c.includes('
 function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16]}
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
+// Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
+const APP_VERSION='1.2.0';
+// Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
+// "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
+function hourLabels(n,now=new Date()){
+  const base=new Date(now.getFullYear(),now.getMonth(),now.getDate(),now.getHours());
+  return Array.from({length:n},(_,i)=>{const d=new Date(base.getTime()+i*3600000);const h=d.getHours();return`${d.toLocaleDateString('en-US',{weekday:'short'})} ${h===0?'12am':h<12?h+'am':h===12?'12pm':(h-12)+'pm'}`});
+}
 function fmtH(t){const h=parseInt((t||'').split(':')[0]);if(isNaN(h))return t;return h===0?'12am':h<12?h+'am':h===12?'12pm':(h-12)+'pm'}
 
 function consensus(sources){
@@ -2334,6 +2348,7 @@ function refitRadarMap(){
   if(!radarMap)return;
   radarMap.invalidateSize();
   if(windField){windField.onResize();if(windField.grid)loadWindGrid(windField)}
+  if(rainFc)rainFc.onMoveEnd();
 }
 function toggleRadarExpand(){
   const sec=document.querySelector('.radar-section');if(!sec)return;
@@ -2391,7 +2406,7 @@ function getOrCreateFrameLayer(idx){
 // Wind view: instead of a colour-tile overlay (which reads as "nothing happening" in light wind),
 // draw moving streaks that follow a wind grid from Open-Meteo plus a rotated arrow with the mph at
 // each grid point. Lines are faster, longer and warmer-coloured the stronger the wind.
-let windField=null;
+let windField=null,rainFc=null;
 const WIND_COLORS=[[0,'#bfe9ff'],[8,'#7dffb0'],[15,'#ffe94d'],[25,'#ff9a3c'],[40,'#ff4d4d'],[60,'#d94dff']];
 function windColor(mph){let c=WIND_COLORS[0][1];for(const[t,col]of WIND_COLORS)if(mph>=t)c=col;return c}
 function windVector(speed,dirDeg){const r=dirDeg*Math.PI/180;return{u:-speed*Math.sin(r),v:-speed*Math.cos(r)}}
@@ -2539,12 +2554,94 @@ function stopWindField(){
   window.removeEventListener('resize',wf.onResize);
   radarMap.removeLayer(wf.arrows);wf.canvas.remove();
 }
+const RAIN_FC_HOURS=48;
+// Rain colour ramp for model rainfall in mm/hr: [min mm/hr, r, g, b, alpha]
+const RAIN_FC_RAMP=[[0.05,120,190,255,0.35],[0.25,60,140,255,0.6],[1,40,200,120,0.7],[2.5,255,230,60,0.78],[6,255,140,30,0.85],[12,230,40,40,0.9]];
+function rainFcColor(mm){
+  let c=null;for(const r of RAIN_FC_RAMP)if(mm>=r[0])c=r;
+  return c;
+}
+function rainFcTimeLabel(rf){
+  if(!rf.grid)return'Loading rain forecast…';
+  const h=Math.round(rf.t),clock=new Date((rf.grid.t0+h*3600)*1000).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'});
+  return h===0?`Now · ${clock}`:`${clock} (+${h}h forecast)`;
+}
+// Paints one forecast hour: each grid point becomes a pixel of a tiny image that the browser
+// smooths up to the map size, so the field looks like soft rain areas rather than blocks.
+function drawRainFc(rf){
+  if(!rf.grid)return;
+  const g=rf.grid,ctx=rf.ctx,cv=rf.canvas;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const hr=g.hours[Math.max(0,Math.min(g.hours.length-1,Math.round(rf.t)))];
+  const img=rf.tmp.getContext('2d'),data=img.createImageData(g.cols,g.rows);
+  for(let r=0;r<g.rows;r++)for(let c=0;c<g.cols;c++){
+    const col=rainFcColor(hr[r*g.cols+c]),o=((g.rows-1-r)*g.cols+c)*4;
+    if(col){data.data[o]=col[1];data.data[o+1]=col[2];data.data[o+2]=col[3];data.data[o+3]=Math.round(col[4]*255)}
+  }
+  img.putImageData(data,0,0);
+  const sw=radarMap.latLngToContainerPoint(g.bounds.getSouthWest()),ne=radarMap.latLngToContainerPoint(g.bounds.getNorthEast());
+  const cw=(ne.x-sw.x)/(g.cols-1),ch=(sw.y-ne.y)/(g.rows-1);
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.drawImage(rf.tmp,sw.x-cw/2,ne.y-ch/2,ne.x-sw.x+cw,sw.y-ne.y+ch);
+}
+function setRainFcTime(t){
+  const rf=rainFc;if(!rf)return;
+  rf.t=Math.max(0,Math.min(RAIN_FC_HOURS,t));
+  const slider=document.getElementById('radarSlider');if(slider)slider.value=Math.round(-180+rf.t/RAIN_FC_HOURS*360);
+  setRadarTimeLabel(rainFcTimeLabel(rf));
+  drawRainFc(rf);
+}
+async function loadRainFcGrid(rf){
+  const b=radarMap.getBounds().pad(0.1),rows=9,cols=12,lats=[],lons=[];
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    lats.push((b.getSouth()+(b.getNorth()-b.getSouth())*r/(rows-1)).toFixed(3));
+    lons.push((b.getWest()+(b.getEast()-b.getWest())*c/(cols-1)).toFixed(3));
+  }
+  const token=++rf.token;
+  try{
+    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=precipitation&forecast_days=3&timeformat=unixtime`);
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    let d=await res.json();if(!Array.isArray(d))d=[d];
+    if(rf.stopped||token!==rf.token)return;
+    const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=Math.max(0,times.findIndex(x=>x>=t0));
+    const g={bounds:b,rows,cols,t0:times[start],hours:[]};
+    for(let h=0;h<=RAIN_FC_HOURS&&start+h<times.length;h++)g.hours.push(d.map(p=>p.hourly.precipitation[start+h]||0));
+    rf.grid=g;rf.tmp.width=cols;rf.tmp.height=rows;
+    rf.t=Math.min(rf.t,g.hours.length-1);
+    setRainFcTime(rf.t);
+  }catch(e){log('err','Rain forecast map','Grid fetch failed',e.message)}
+}
+function startRainFc(){
+  const container=radarMap.getContainer(),canvas=document.createElement('canvas');
+  canvas.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:401';
+  container.appendChild(canvas);
+  const rf=rainFc={canvas,ctx:canvas.getContext('2d'),tmp:document.createElement('canvas'),grid:null,token:0,stopped:false,t:0};
+  const size=()=>{const s=radarMap.getSize();canvas.width=s.x;canvas.height=s.y};
+  size();
+  rf.onMoveEnd=()=>{size();drawRainFc(rf);loadRainFcGrid(rf)};
+  rf.onMove=()=>drawRainFc(rf);
+  radarMap.on('moveend',rf.onMoveEnd);
+  radarMap.on('move zoom',rf.onMove);
+  rf.timer=setInterval(()=>loadRainFcGrid(rf),600000);
+  loadRainFcGrid(rf);
+}
+function stopRainFc(){
+  if(!rainFc)return;
+  const rf=rainFc;rainFc=null;rf.stopped=true;clearInterval(rf.timer);
+  radarMap.off('moveend',rf.onMoveEnd);radarMap.off('move zoom',rf.onMove);rf.canvas.remove();
+}
 function setRadarLayer(type){
   currentRadarType=type;
   clearRainviewerCache();
   stopWindField();
+  stopRainFc();
   if(radarLayer)radarMap.removeLayer(radarLayer);
-  if(type==='wind_new'){
+  if(type==='rain_fc'){
+    radarLayer=null;
+    startRainFc();
+    document.getElementById('radarSlider').value=-180;
+    setRadarTimeLabel('Loading rain forecast…');
+  }else if(type==='wind_new'){
     radarLayer=null;
     startWindField();
     document.getElementById('radarSlider').value=-180;
@@ -2591,6 +2688,7 @@ function preloadRainviewerFrames(){
 }
 function scrubRadarSlider(val){
   if(currentRadarType==='wind_new'){setWindTime((Number(val)+180)/360*WIND_HOURS);return}
+  if(currentRadarType==='rain_fc'){setRainFcTime((Number(val)+180)/360*RAIN_FC_HOURS);return}
   if(currentRadarType!=='precipitation_new'||!rainviewerFrames.length)return;
   const pct=(val-(-180))/360,idx=Math.round(pct*(rainviewerFrames.length-1));
   setRainviewerFrameIndex(idx);
@@ -2602,6 +2700,11 @@ function updateRadarLegend(type){
       title:'Precipitation intensity',
       gradient:'linear-gradient(to right, rgba(120,120,190,0) 0%, #0000ff 15%, #00ff00 35%, #ffff00 55%, #ff8800 70%, #ff0000 85%, #aa0060 100%)',
       labels:['None','Light','Moderate','Heavy','Intense','Extreme']
+    },
+    rain_fc:{
+      title:'Forecast rain up to 48 h ahead (computer model, ~10 mile detail, not live radar)',
+      gradient:'linear-gradient(to right, rgba(120,190,255,0.35) 0%, #3c8cff 20%, #28c878 40%, #ffe63c 60%, #ff8c1e 80%, #e62828 100%)',
+      labels:['Trace','Light','Moderate','Heavy','Intense','Extreme']
     },
     wind_new:{
       title:'Wind: moving lines show direction, arrows show mph',
@@ -2638,6 +2741,15 @@ function toggleRadarPlay(){
   startRadarPlayback();
 }
 function startRadarPlayback(){
+  if(currentRadarType==='rain_fc'){
+    // 0.25 forecast hour per tick: the full 48 h sweep takes about 20 s, then loops.
+    radarInterval=setInterval(()=>{
+      const rf=rainFc;if(!rf||!rf.grid)return;
+      const max=rf.grid.hours.length-1;
+      setRainFcTime(rf.t>=max?0:Math.min(max,rf.t+0.25));
+    },100);
+    return;
+  }
   if(currentRadarType==='wind_new'){
     // One forecast hour per second, looping 0..24h; the slider, clock label and arrows follow along.
     radarInterval=setInterval(()=>{
@@ -3123,7 +3235,7 @@ function renderMetrics(){
   // backend to persist true onset time; that limitation is called out in the modal text itself.
   if(sa!=='none'){if(!santaAnaSince)santaAnaSince=new Date()}else santaAnaSince=null;
   setWeatherScene(c.condition,c.wind);
-  const maxRain=Math.max(c.precip,...cachedCon.hourly.map(h=>h.precip),...cachedCon.daily.slice(0,2).map(d=>d.precip));
+  const maxRain=Math.max(c.precip,...cachedCon.hourly.slice(0,24).map(h=>h.precip));
   const maxWind=Math.max(c.wind,c.windGust,...cachedCon.hourly.map(h=>h.wind));
   const rainLvl=maxRain>=50?'danger':maxRain>=20?'warning':'good';
   const rainEta=rainEtaText(cachedCon.hourly,th.rain,c.precip);
@@ -3153,7 +3265,7 @@ function renderMetrics(){
   const el=document.getElementById('metricsGrid');if(!el)return;
   el.innerHTML=`
     <div class="metric-card metric-card-clickable" onclick="openTempDetail()"><div class="metric-label">Temperature</div><div class="metric-value">${c.temp}°F</div><div class="metric-sub">Feels like ${c.feelsLike}°F</div></div>
-    <div class="metric-card metric-card-clickable" style="${cardBg(rainLvl)}" onclick="openPrecipDetail()"><div class="metric-label">Rain chance</div><div class="metric-value ${rainLvl}">${maxRain}%</div><div class="metric-sub">${rainEta||(maxRain>=50?'Rain likely':maxRain>=20?'Rain possible':'Low chance')+' (next 24h)'}</div></div>
+    <div class="metric-card metric-card-clickable" style="${cardBg(rainLvl)}" onclick="openPrecipDetail()"><div class="metric-label">Rain chance</div><div class="metric-value ${rainLvl}">${maxRain}%</div><div class="metric-sub">${rainEta?(rainIn?rainEta:'Next chance: '+rainEta):(maxRain>=50?'Rain likely':maxRain>=20?'Rain possible':'Low chance')+' (next 24h)'}</div></div>
     <div class="metric-card metric-card-clickable" style="${cardBg(windLvl)}" onclick="openWindDetail()"><div class="metric-label">Wind</div><div class="metric-value ${windLvl}">${c.wind} mph</div><div class="metric-sub">${windDir(c.windDir)} · Gusts ${c.windGust} mph</div></div>
     <div class="metric-card metric-card-clickable" onclick="openHumidityDetail()"><div class="metric-label">Humidity</div><div class="metric-value">${c.humidity}%</div></div>
     ${aqiInf?`<div class="metric-card metric-card-clickable" style="${aqiVal>150?cardBg('danger'):aqiVal>100?cardBg('warning'):cardBg('good')}" onclick="openAqiDetail(${aqiVal})"><div class="metric-label">Air quality</div><div class="metric-value" style="color:${aqiInf.c}">${aqiVal}</div><div class="metric-sub">${aqiInf.l}</div><div class="aqi-bar"><div class="aqi-marker" style="left:${Math.min(aqiVal/3,100)}%"></div></div><div class="aqi-labels"><span>Good</span><span>Unhealthy</span><span>Hazardous</span></div></div>`:''}
@@ -3268,7 +3380,7 @@ function renderAnomalies(c,today,hist){
 }
 function renderPrecipChart(canvasId,toggleId,chartsKey){
   canvasId=canvasId||'precipChart';toggleId=toggleId||'precipToggles';chartsKey=chartsKey||'precip';
-  const labels=(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.map(h=>fmtH(h.time));
+  const labels=hourLabels((cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length);
   const pa=getActive(toggleId);
   if(charts[chartsKey])charts[chartsKey].destroy();
   const rainAmounts=cachedCon.hourly.map(h=>Number(h.precipAmt)||0);
@@ -3282,7 +3394,7 @@ function renderPrecipChart(canvasId,toggleId,chartsKey){
 }
 function renderWindChart(canvasId,toggleId,chartsKey){
   canvasId=canvasId||'windChart';toggleId=toggleId||'windToggles';chartsKey=chartsKey||'wind';
-  const th=getThresholds(),labels=(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.map(h=>fmtH(h.time));
+  const th=getThresholds(),labels=hourLabels((cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length);
   const wa=getActive(toggleId);
   if(charts[chartsKey])charts[chartsKey].destroy();
   const ds=[];cachedSources.forEach(s=>{if(!wa.includes(s.source))return;ds.push({label:s.source,data:s.hourly.map(h=>h.wind),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:false})});
@@ -3293,7 +3405,7 @@ function renderWindChart(canvasId,toggleId,chartsKey){
 }
 function renderTempChart(canvasId,chartsKey){
   canvasId=canvasId||'tempChart';chartsKey=chartsKey||'temp';
-  const labels=(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.map(h=>fmtH(h.time));
+  const labels=hourLabels((cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length);
   if(charts[chartsKey])charts[chartsKey].destroy();
   const tempMin=cachedCon.hourly.map((_,i)=>{const vals=cachedSources.filter(s=>s.hourly[i]).map(s=>s.hourly[i].temp);return Math.min(...vals)});
   const tempMax=cachedCon.hourly.map((_,i)=>{const vals=cachedSources.filter(s=>s.hourly[i]).map(s=>s.hourly[i].temp);return Math.max(...vals)});
@@ -3306,7 +3418,7 @@ function renderTempChart(canvasId,chartsKey){
 }
 function renderHumidityChart(canvasId,toggleId,chartsKey){
   canvasId=canvasId||'humidityChartModal';toggleId=toggleId||'humidityTogglesModal';chartsKey=chartsKey||'humidity';
-  const labels=(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.map(h=>fmtH(h.time));
+  const labels=hourLabels((cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length);
   const ha=getActive(toggleId);
   if(charts[chartsKey])charts[chartsKey].destroy();
   const ds=[];cachedSources.forEach(s=>{if(!ha.includes(s.source))return;ds.push({label:s.source,data:s.hourly.map(h=>h.humidity),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:false})});
@@ -3621,6 +3733,7 @@ function render(sources,con,aqiData,hist){
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <div class="radar-layers">
           <button class="btn btn-sm radar-layer-btn btn-active" data-layer="precipitation_new" onclick="setRadarLayer('precipitation_new')">Rain</button>
+          <button class="btn btn-sm radar-layer-btn" data-layer="rain_fc" onclick="setRadarLayer('rain_fc')" title="Model-forecast rain up to 48 hours ahead">Rain 48h</button>
           <button class="btn btn-sm radar-layer-btn" data-layer="wind_new" onclick="setRadarLayer('wind_new')">Wind</button>
           <button class="btn btn-sm radar-layer-btn" data-layer="temp_new" onclick="setRadarLayer('temp_new')">Temp</button>
           <button class="btn btn-sm radar-layer-btn" data-layer="clouds_new" onclick="setRadarLayer('clouds_new')">Clouds</button>
@@ -3754,7 +3867,7 @@ function updateHeaderClock(){
 updateHeaderClock();setInterval(updateHeaderClock,1000);
 // When the file on disk was last saved — if this doesn't match the latest change, the tab is showing a
 // cached copy and needs a reload (the VS Code preview tab in particular holds onto old versions).
-document.getElementById('buildStamp').textContent='Page version: '+new Date(document.lastModified).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+document.getElementById('buildStamp').textContent='v'+APP_VERSION+' · '+new Date(document.lastModified).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 init();
 </script>
 </body>

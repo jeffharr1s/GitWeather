@@ -24,6 +24,9 @@
 
 ## Completed
 
+- v1.2.0: "Rain 48h" radar layer (Open-Meteo model grid, slider/play to +48 h).
+- v1.1.0: rain modal/card consistent 24 h window, weekday chart axes, versioning (see PROJECT.md).
+- Wind streaks and mph arrows, wind tied to play/pause and slider, expandable/full-screen radar (v1.0.0 baseline).
 - "Big forces" card: Santa Ana, ocean currents and solar wind tabs with live data, schematic maps and history
   write-ups; helper tests in `tests/big-forces.test.js` (branch `feature/big-picture-card`).
 - Rain forecasts now show the local weekday, date, and time instead of an hours-and-minutes countdown across alerts, cards, detail views, and notifications.

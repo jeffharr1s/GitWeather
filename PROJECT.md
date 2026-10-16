@@ -70,4 +70,13 @@ Not covered automatically: the 3 keyed providers (need keys) and real Telegram s
 
 ## Release policy
 
-None. No versions, tags or releases. A "Page version" stamp in the header shows the file's last-modified time.
+Semantic version, shown in the header as `vX.Y.Z` (constant `APP_VERSION` in `weather-dashboard.html`).
+Bump it in every change that ships: **major** (X) for a big overhaul, **minor** (Y) for a medium feature or
+behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `main`, a Vercel prod deploy and a
+`vX.Y.Z` git tag.
+
+| Version | Changes |
+| --- | --- |
+| 1.2.0 | New "Rain 48h" radar layer: model-forecast rain up to 48 hours ahead with slider and play |
+| 1.1.0 | Rain modal and card use one 24-hour window (no more 64% beside "dry"); chart axes show weekday + hour; version shown in header |
+| 1.0.0 | Baseline: wind particles and arrows tied to play/pause, expandable/full-screen radar, Big forces card, calendar rain ETAs, two-way Telegram bot |
