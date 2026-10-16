@@ -29,6 +29,7 @@ function renderChart(amounts) {
     document: { getElementById: () => ({}) },
     fmtH: time => time,
     hourLabels: n => Array.from({ length: n }, (_, i) => `${i}:00`),
+    renderForecastOverviews: () => {},
     getActive: () => ['Open-Meteo', 'Consensus'],
   };
   vm.runInNewContext(`${renderPrecipChart}\nrenderPrecipChart('canvas', 'toggles', 'rain');`, context);
