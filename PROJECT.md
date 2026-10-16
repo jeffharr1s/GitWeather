@@ -78,6 +78,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 | Version | Changes |
 | --- | --- |
 | 1.2.1 | Radar time label sits right beside the slider circle |
+| 1.4.1 | Temperature popup shows only today, with "now / peak at / cools to" summary and rain today |
 | 1.4.0 | "Rain today" and "Wind today" charts right under Current conditions; full hourly Precipitation/Wind forecasts moved down below 7-day rain/wind |
 | 1.3.1 | Rain/wind banners and cards limited to the next 24 h; lower "what's coming" overviews (time, rain amount, wind speed) above the charts |
 | 1.3.0 | Santa Ana status unified (surface + pressure gradient); wind and rain start/end times in banners, cards and modals; "high winds" wording |

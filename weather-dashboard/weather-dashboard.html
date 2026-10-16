@@ -535,9 +535,21 @@ function openWindDetail(){
   renderWindChart('windChartModal','windTogglesModal','windModal');
 }
 function openTempDetail(){
-  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Temperature consensus</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Consensus average with min/max range shaded</div><div class="chart-container" style="height:420px"><canvas id="tempChartModal"></canvas></div>`;
+  const now=new Date(),h=cachedCon.hourly,s=tempDaySummary(h.map(x=>x.temp),now),th=getThresholds();
+  let line='';
+  if(s){
+    const peak=s.peakIdx===0?`Peaking now at <b>${s.peak}°</b>`:`Peak <b>${s.peak}°</b> around <b>${hourClock(s.peakIdx,now)}</b>`;
+    const cool=s.peakIdx===s.lastIdx?'still warming through tonight':s.coolIdx!=null?`cools to ${s.coolTemp}° around <b>${hourClock(s.coolIdx,now)}</b>`:`${s.last}° by ${hourClock(s.lastIdx,now)}`;
+    line=`<b>${s.now}°</b> now · ${peak} · ${cool}`;
+  }
+  const win=h.slice(0,24-now.getHours());
+  const wet=win.reduce((a,x,i)=>x.precip>(win[a].precip)?i:a,0);
+  const total=Math.round(win.reduce((a,x)=>a+(x.precipAmt||0),0)*100)/100;
+  const rain=win.length&&win[wet].precip>0?`Rain today: peak ${win[wet].precip}% around ${hourClock(wet,now)}${total>=0.01?`, about ${total.toFixed(2)}" in total`:', no measurable amount'}${win[wet].precip<th.rain?' (below your alert level)':''}`:'Rain today: none expected';
+  const d0=cachedCon.daily&&cachedCon.daily[0];
+  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Temperature today</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Rest of today${d0?` · day range ${d0.tempMin}°–${d0.tempMax}°`:''} · consensus with min/max range shaded</div>${line?`<div style="font-size:15px;line-height:1.7;margin-bottom:6px">${line}</div>`:''}<div style="font-size:13px;opacity:0.8;margin-bottom:12px">${rain}</div><div class="chart-container" style="height:360px"><canvas id="tempChartModal"></canvas></div>`;
   document.getElementById('dayModalBackdrop').classList.add('active');
-  renderTempChart('tempChartModal','tempModal');
+  renderTempChart('tempChartModal','tempModal',24-now.getHours());
 }
 // Relative humidity comfort/health bands. There's no single "good" number — indoor-air-quality
 // bodies (ASHRAE) target 30-50% mainly to control mold and dust mites, while outdoor comfort runs
@@ -2275,7 +2287,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.4.0';
+const APP_VERSION='1.4.1';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -3160,6 +3172,21 @@ function unifySantaAna(surface,grad){
   if(surface==='possible'||(grad!=null&&grad<=-2))return'possible';
   return'none';
 }
+// Plain-language outline of the rest of today's temperature: now, the peak, and when it cools off.
+function tempDaySummary(temps,now=new Date()){
+  const n=Math.min(temps.length,24-now.getHours());
+  if(n<1)return null;
+  const t=temps.slice(0,n);
+  let pk=0;t.forEach((v,i)=>{if(v>t[pk])pk=i});
+  let coolIdx=null;
+  for(let i=pk+1;i<n;i++)if(t[i]<=t[pk]-5){coolIdx=i;break}
+  return{now:t[0],peak:t[pk],peakIdx:pk,coolIdx,coolTemp:coolIdx==null?null:t[coolIdx],last:t[n-1],lastIdx:n-1,hours:n};
+}
+// "1 PM" for hour index i from the top of the current hour.
+function hourClock(i,now=new Date()){
+  const base=new Date(now.getTime()-((now.getMinutes()*60+now.getSeconds())*1000+now.getMilliseconds()));
+  return new Date(base.getTime()+i*3600000).toLocaleTimeString('en-US',{hour:'numeric'});
+}
 // --- end event window helpers ---
 function rainEtaDateTime(i,now=new Date()){
   const elapsedSinceHour=(now.getMinutes()*60+now.getSeconds())*1000+now.getMilliseconds();
@@ -3507,17 +3534,18 @@ function renderWindChart(canvasId,toggleId,chartsKey,hoursLimit){
   const canvas=document.getElementById(canvasId);if(!canvas)return;
   charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+' mph',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
 }
-function renderTempChart(canvasId,chartsKey){
+function renderTempChart(canvasId,chartsKey,hoursLimit){
   canvasId=canvasId||'tempChart';chartsKey=chartsKey||'temp';
-  const labels=hourLabels((cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length);
+  const N=hoursLimit||Infinity;
+  const labels=hourLabels(Math.min(N,(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length));
   if(charts[chartsKey])charts[chartsKey].destroy();
-  const tempMin=cachedCon.hourly.map((_,i)=>{const vals=cachedSources.filter(s=>s.hourly[i]).map(s=>s.hourly[i].temp);return Math.min(...vals)});
-  const tempMax=cachedCon.hourly.map((_,i)=>{const vals=cachedSources.filter(s=>s.hourly[i]).map(s=>s.hourly[i].temp);return Math.max(...vals)});
+  const tempMin=cachedCon.hourly.slice(0,N).map((_,i)=>{const vals=cachedSources.filter(s=>s.hourly[i]).map(s=>s.hourly[i].temp);return Math.min(...vals)});
+  const tempMax=cachedCon.hourly.slice(0,N).map((_,i)=>{const vals=cachedSources.filter(s=>s.hourly[i]).map(s=>s.hourly[i].temp);return Math.max(...vals)});
   const canvas=document.getElementById(canvasId);if(!canvas)return;
   charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:[
     {label:'Range max',data:tempMax,borderColor:'transparent',backgroundColor:'rgba(167,139,250,0.15)',fill:'+1',pointRadius:0,tension:0.3},
     {label:'Range min',data:tempMin,borderColor:'transparent',backgroundColor:'transparent',fill:false,pointRadius:0,tension:0.3},
-    {label:'Consensus',data:cachedCon.hourly.map(h=>h.temp),borderColor:API_COLORS['Consensus'],borderWidth:3,tension:0.3,pointRadius:2,pointBackgroundColor:API_COLORS['Consensus'],fill:false}
+    {label:'Consensus',data:cachedCon.hourly.slice(0,N).map(h=>h.temp),borderColor:API_COLORS['Consensus'],borderWidth:3,tension:0.3,pointRadius:2,pointBackgroundColor:API_COLORS['Consensus'],fill:false}
   ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11},filter:item=>item.text==='Consensus'||item.text==='Range max'}}},scales:{y:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12}}}}});
 }
 function renderHumidityChart(canvasId,toggleId,chartsKey){

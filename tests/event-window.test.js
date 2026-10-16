@@ -8,7 +8,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'weather-dashboard', 'we
 const start = html.indexOf('// --- event window helpers ---');
 const end = html.indexOf('// --- end event window helpers ---');
 const ctx = {};
-vm.runInNewContext(html.slice(start, end) + '\nthis.H={eventWindow,whenPhrase,eventTimingText,unifySantaAna,clip24,eventRuns,windIntensityWord};', ctx);
+vm.runInNewContext(html.slice(start, end) + '\nthis.H={eventWindow,whenPhrase,eventTimingText,unifySantaAna,clip24,eventRuns,windIntensityWord,tempDaySummary,hourClock};', ctx);
 const H = ctx.H;
 
 test('eventWindow: none, now, later, gap bridging, runs past forecast', () => {
@@ -50,6 +50,16 @@ test('eventRuns lists separate stretches; windIntensityWord bands', () => {
   const v = [30, 30, 0, 0, 0, 0, 40, 40, 0, 0, 0, 0, 35];
   assert.deepStrictEqual(JSON.parse(JSON.stringify(H.eventRuns(v, 25))), [{ startIdx: 0, endIdx: 1 }, { startIdx: 6, endIdx: 7 }, { startIdx: 12, endIdx: 12 }]);
   assert.deepStrictEqual([25, 30, 40, 60].map(H.windIntensityWord), ['Windy', 'High', 'Very high', 'Damaging']);
+});
+
+test('tempDaySummary finds now, peak and cool-down for the rest of today', () => {
+  const now = new Date(2026, 9, 16, 9, 30);
+  const temps = [80, 85, 88, 90, 92, 93, 91, 88, 85, 80, 78, 76, 75, 74, 73];
+  const s = H.tempDaySummary(temps, now);
+  assert.deepStrictEqual([s.now, s.peak, s.peakIdx, s.coolTemp, s.coolIdx, s.hours], [80, 93, 5, 88, 7, 15]);
+  assert.strictEqual(H.hourClock(5, now), '2 PM');
+  assert.strictEqual(H.tempDaySummary([80, 79], new Date(2026, 9, 16, 23, 10)).peakIdx, 0);
+  assert.strictEqual(H.tempDaySummary([], now), null);
 });
 
 test('unifySantaAna combines surface and pressure gradient', () => {

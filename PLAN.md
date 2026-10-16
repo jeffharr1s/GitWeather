@@ -24,6 +24,7 @@
 
 ## Completed
 
+- v1.4.1: temperature popup limited to today with now/peak/cool-down summary and rain today.
 - v1.4.0: Rain today / Wind today charts under Current conditions; full forecasts moved below 7-day rain/wind.
 - v1.3.1: banners/cards 24 h only; rain and wind overviews (time, amount, speed) above the charts.
 - v1.3.0: unified Santa Ana status (surface + pressure gradient), wind/rain start and end times, "high winds" wording; tests in `tests/event-window.test.js`.
