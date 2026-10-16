@@ -2356,11 +2356,104 @@ function getOrCreateFrameLayer(idx){
   rainviewerLayerCache[idx]=layer;
   return layer;
 }
+// Wind view: instead of a colour-tile overlay (which reads as "nothing happening" in light wind),
+// draw moving streaks that follow a wind grid from Open-Meteo plus a rotated arrow with the mph at
+// each grid point. Lines are faster, longer and warmer-coloured the stronger the wind.
+let windField=null;
+const WIND_COLORS=[[0,'#bfe9ff'],[8,'#7dffb0'],[15,'#ffe94d'],[25,'#ff9a3c'],[40,'#ff4d4d'],[60,'#d94dff']];
+function windColor(mph){let c=WIND_COLORS[0][1];for(const[t,col]of WIND_COLORS)if(mph>=t)c=col;return c}
+function windVector(speed,dirDeg){const r=dirDeg*Math.PI/180;return{u:-speed*Math.sin(r),v:-speed*Math.cos(r)}}
+function sampleWindGrid(g,lat,lng){
+  const b=g.bounds,fx=Math.max(0,Math.min(g.cols-1,(lng-b.getWest())/(b.getEast()-b.getWest())*(g.cols-1)));
+  const fy=Math.max(0,Math.min(g.rows-1,(lat-b.getSouth())/(b.getNorth()-b.getSouth())*(g.rows-1)));
+  const x0=Math.min(g.cols-2,Math.floor(fx)),y0=Math.min(g.rows-2,Math.floor(fy)),tx=fx-x0,ty=fy-y0;
+  const at=(a,x,y)=>a[y*g.cols+x];
+  const mix=a=>(at(a,x0,y0)*(1-tx)+at(a,x0+1,y0)*tx)*(1-ty)+(at(a,x0,y0+1)*(1-tx)+at(a,x0+1,y0+1)*tx)*ty;
+  return{u:mix(g.u),v:mix(g.v)};
+}
+async function loadWindGrid(wf){
+  const b=radarMap.getBounds().pad(0.1),rows=6,cols=8,lats=[],lons=[];
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    lats.push((b.getSouth()+(b.getNorth()-b.getSouth())*r/(rows-1)).toFixed(3));
+    lons.push((b.getWest()+(b.getEast()-b.getWest())*c/(cols-1)).toFixed(3));
+  }
+  const token=++wf.token;
+  try{
+    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=mph`);
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    let d=await res.json();if(!Array.isArray(d))d=[d];
+    if(wf.stopped||token!==wf.token)return;
+    const g={bounds:b,rows,cols,u:[],v:[]};
+    wf.arrows.clearLayers();
+    d.forEach((p,i)=>{
+      const s=p.current.wind_speed_10m||0,dir=p.current.wind_direction_10m||0,vec=windVector(s,dir);
+      g.u.push(vec.u);g.v.push(vec.v);
+      L.marker([lats[i],lons[i]],{interactive:false,keyboard:false,icon:L.divIcon({className:'wind-arrow',iconSize:[34,34],
+        html:`<div style="text-align:center;color:${windColor(s)};text-shadow:0 0 3px #000,0 0 3px #000;font-weight:700;line-height:1"><div style="font-size:20px;transform:rotate(${dir+180}deg)">↑</div><div style="font-size:11px">${Math.round(s)}</div></div>`})}).addTo(wf.arrows);
+    });
+    wf.grid=g;
+    setRadarTimeLabel('Live wind · mph');
+  }catch(e){log('err','Wind map','Wind grid fetch failed',e.message)}
+}
+function startWindField(){
+  const container=radarMap.getContainer(),canvas=document.createElement('canvas');
+  canvas.style.cssText='position:absolute;inset:0;pointer-events:none;z-index:401';
+  container.appendChild(canvas);
+  const wf=windField={canvas,ctx:canvas.getContext('2d'),grid:null,particles:[],token:0,stopped:false,raf:0,
+    arrows:L.layerGroup().addTo(radarMap),
+    reduced:window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches};
+  const seed=p=>{const s=radarMap.getSize();p.x=Math.random()*s.x;p.y=Math.random()*s.y;p.age=Math.floor(Math.random()*60);p.max=60+Math.floor(Math.random()*60);p.px=p.x;p.py=p.y};
+  const resize=()=>{const s=radarMap.getSize();canvas.width=s.x;canvas.height=s.y;
+    const n=Math.max(150,Math.min(700,Math.round(s.x*s.y/1800)));
+    wf.particles=Array.from({length:n},()=>{const p={};seed(p);return p})};
+  resize();
+  wf.onResize=resize;
+  wf.onMoveStart=()=>{canvas.style.opacity='0';wf.arrows.clearLayers()};
+  wf.onMoveEnd=()=>{resize();canvas.style.opacity='1';loadWindGrid(wf)};
+  radarMap.on('movestart zoomstart',wf.onMoveStart);
+  radarMap.on('moveend',wf.onMoveEnd);
+  window.addEventListener('resize',wf.onResize);
+  wf.timer=setInterval(()=>loadWindGrid(wf),600000);
+  const ctx=wf.ctx;
+  const frame=()=>{
+    if(wf.stopped)return;
+    wf.raf=requestAnimationFrame(frame);
+    if(!wf.grid||wf.reduced)return;
+    ctx.globalCompositeOperation='destination-out';
+    ctx.fillStyle='rgba(0,0,0,0.07)';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.globalCompositeOperation='source-over';
+    ctx.lineWidth=1.8;ctx.lineCap='round';
+    for(const p of wf.particles){
+      const ll=radarMap.containerPointToLatLng([p.x,p.y]),w=sampleWindGrid(wf.grid,ll.lat,ll.lng),spd=Math.hypot(w.u,w.v);
+      p.px=p.x;p.py=p.y;
+      p.x+=w.u*0.15;p.y-=w.v*0.15;p.age++;
+      ctx.strokeStyle=windColor(spd);
+      ctx.beginPath();ctx.moveTo(p.px,p.py);ctx.lineTo(p.x,p.y);ctx.stroke();
+      if(p.age>p.max||p.x<0||p.y<0||p.x>canvas.width||p.y>canvas.height)seed(p);
+    }
+  };
+  frame();
+  loadWindGrid(wf);
+}
+function stopWindField(){
+  if(!windField)return;
+  const wf=windField;windField=null;
+  wf.stopped=true;cancelAnimationFrame(wf.raf);clearInterval(wf.timer);
+  radarMap.off('movestart zoomstart',wf.onMoveStart);radarMap.off('moveend',wf.onMoveEnd);
+  window.removeEventListener('resize',wf.onResize);
+  radarMap.removeLayer(wf.arrows);wf.canvas.remove();
+}
 function setRadarLayer(type){
   currentRadarType=type;
   clearRainviewerCache();
+  stopWindField();
   if(radarLayer)radarMap.removeLayer(radarLayer);
-  if(type==='precipitation_new'&&rainviewerFrames.length){
+  if(type==='wind_new'){
+    radarLayer=null;
+    startWindField();
+    setRadarTimeLabel('Live wind · mph');
+  }else if(type==='precipitation_new'&&rainviewerFrames.length){
     rainviewerFrameIndex=rainviewerNowIndex;
     radarLayer=getOrCreateFrameLayer(rainviewerFrameIndex);
     radarLayer.setOpacity(0.75);
@@ -2413,9 +2506,9 @@ function updateRadarLegend(type){
       labels:['None','Light','Moderate','Heavy','Intense','Extreme']
     },
     wind_new:{
-      title:'Wind speed',
-      gradient:'linear-gradient(to right, rgba(255,255,255,0.1) 0%, #aefdae 15%, #40ff40 30%, #ffff00 45%, #ff8800 60%, #ff0000 75%, #cc00cc 90%, #8000ff 100%)',
-      labels:['Calm','5 mph','10 mph','20 mph','30 mph','50 mph','70+ mph']
+      title:'Wind: moving lines show direction, arrows show mph',
+      gradient:'linear-gradient(to right, #bfe9ff 0%, #7dffb0 15%, #ffe94d 30%, #ff9a3c 45%, #ff4d4d 65%, #d94dff 100%)',
+      labels:['Calm','8 mph','15 mph','25 mph','40 mph','60+ mph']
     },
     temp_new:{
       title:'Temperature',
