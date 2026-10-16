@@ -81,6 +81,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 | 1.4.2 | One "Today" section: temperature, rain and wind charts side by side with a now/peak/cools summary |
 | 1.5.0 | Radar overlays are stackable toggles (rain, wind, temp, clouds at once) with All/None buttons |
 | 1.5.1 | Radar "Now" button: pause at the present with every layer on |
+| 1.6.0 | Radar Monitor mode: full screen, Now view, all layers, live at-a-glance readout, auto-refresh (also ?monitor=1) |
 | 1.4.1 | Temperature popup shows only today, with "now / peak at / cools to" summary and rain today |
 | 1.4.0 | "Rain today" and "Wind today" charts right under Current conditions; full hourly Precipitation/Wind forecasts moved down below 7-day rain/wind |
 | 1.3.1 | Rain/wind banners and cards limited to the next 24 h; lower "what's coming" overviews (time, rain amount, wind speed) above the charts |
