@@ -106,6 +106,13 @@ h1{font-size:24px;font-weight:300;letter-spacing:-0.5px}
 .radar-section.radar-full #radarMap{height:auto;flex:1;border-radius:0}
 .radar-section.radar-full .radar-slider{max-width:420px}
 body.radar-full-open{overflow:hidden}
+.radar-glance{display:none;position:absolute;left:56px;top:10px;z-index:1000;max-width:min(560px,70%);background:rgba(0,0,0,0.68);backdrop-filter:blur(6px);padding:12px 18px;border-radius:12px;pointer-events:none;line-height:1.25}
+.radar-section.radar-monitor .radar-glance{display:block}
+.radar-glance .rg-main{display:flex;gap:22px;align-items:baseline;flex-wrap:wrap}
+.radar-glance .rg-temp{font-size:44px;font-weight:300}
+.radar-glance .rg-stat{font-size:20px;font-weight:500}
+.radar-glance .rg-sub{font-size:12px;opacity:0.7}
+.radar-glance .rg-alert{margin-top:6px;font-size:14px;font-weight:500}
 .radar-controls{display:flex;align-items:center;gap:8px;padding:12px 20px;border-bottom:1px solid rgba(255,255,255,0.08);flex-wrap:wrap}
 .radar-controls button{background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:6px 14px;color:#fff;cursor:pointer;font-size:14px;font-family:inherit;transition:background 0.2s}
 .radar-controls button:hover{background:rgba(255,255,255,0.3)}
@@ -2300,7 +2307,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.5.1';
+const APP_VERSION='1.6.0';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -2364,6 +2371,7 @@ async function initRadar(){
   await loadRainviewerFrames();
   applyRadarLayers();
   preloadRainviewerFrames();
+  if(new URLSearchParams(location.search).get('monitor')==='1')setTimeout(startRadarMonitor,4000);
   // RainViewer's frame paths are hash tokens for one specific radar sweep — they expire as newer
   // sweeps replace them. Re-pull the frame list every 10 min (RainViewer's own update cadence) so a
   // tab left open doesn't end up pointing at a dead frame and rendering the tile server's error
@@ -2393,11 +2401,45 @@ function toggleRadarExpand(){
 function toggleRadarFullscreen(force){
   const sec=document.querySelector('.radar-section');if(!sec)return;
   const on=typeof force==='boolean'?force:!sec.classList.contains('radar-full');
+  if(!on)stopRadarMonitor();
   sec.classList.toggle('radar-full',on);
   document.body.classList.toggle('radar-full-open',on);
   document.getElementById('radarFullBtn').textContent=on?'✕ Exit full screen':'⛶ Full screen';
   radarMap.scrollWheelZoom[on?'enable':'disable']();
   setTimeout(refitRadarMap,50);setTimeout(refitRadarMap,300);
+}
+// Monitor mode: a full-screen, paused "right now" view with every layer on and a big at-a-glance
+// readout, kept fresh by a full data refresh every 10 minutes and a screen wake lock where supported.
+let radarMonitorTimers=[],radarWakeLock=null;
+function renderRadarGlance(){
+  const el=document.getElementById('radarGlance');if(!el||!cachedCon)return;
+  const c=cachedCon.current,alerts=[['santaAnaAlert','santaAnaAlertTitle','santaAnaAlertDetail','#ffb27a'],['rainAlert','rainAlertTitle','rainAlertDetail','#8cc8ff'],['windAlert','windAlertTitle','windAlertDetail','#ffe27a']]
+    .filter(a=>document.getElementById(a[0])?.classList.contains('active'))
+    .map(a=>`<div class="rg-alert" style="color:${a[3]}">${document.getElementById(a[1]).textContent}<span style="opacity:0.8;font-weight:400"> · ${document.getElementById(a[2]).textContent}</span></div>`).join('');
+  el.innerHTML=`<div class="rg-main"><span class="rg-temp">${c.temp}°F</span><span class="rg-stat">💨 ${c.wind} mph ${windDir(c.windDir)} <span class="rg-sub">gusts ${c.windGust}</span></span><span class="rg-stat">🌧 ${c.precip}% <span class="rg-sub">rain chance</span></span></div><div class="rg-sub">${c.condition||''} · feels ${c.feelsLike}°F · humidity ${c.humidity}% · updated ${new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</div>${alerts}`;
+}
+async function startRadarMonitor(){
+  const sec=document.querySelector('.radar-section');if(!sec||sec.classList.contains('radar-monitor'))return;
+  toggleRadarFullscreen(true);
+  sec.classList.add('radar-monitor');
+  document.getElementById('radarMonitorBtn').textContent='✕ Exit monitor';
+  showRadarNow();
+  renderRadarGlance();
+  radarMonitorTimers.push(setInterval(renderRadarGlance,30000));
+  radarMonitorTimers.push(setInterval(async()=>{await refreshAll();showRadarNow();renderRadarGlance()},600000));
+  try{if(navigator.wakeLock)radarWakeLock=await navigator.wakeLock.request('screen')}catch(e){}
+}
+function stopRadarMonitor(){
+  const sec=document.querySelector('.radar-section');
+  radarMonitorTimers.forEach(clearInterval);radarMonitorTimers=[];
+  if(radarWakeLock){radarWakeLock.release().catch(()=>{});radarWakeLock=null}
+  if(!sec||!sec.classList.contains('radar-monitor'))return;
+  sec.classList.remove('radar-monitor');
+  const b=document.getElementById('radarMonitorBtn');if(b)b.textContent='🖥 Monitor';
+}
+function toggleRadarMonitor(){
+  const sec=document.querySelector('.radar-section');
+  if(sec&&sec.classList.contains('radar-monitor'))toggleRadarFullscreen(false);else startRadarMonitor();
 }
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||!radarMap)return;
@@ -3941,6 +3983,7 @@ function render(sources,con,aqiData,hist){
           <button class="btn btn-sm" onclick="setRadarOverlays([])" title="Turn every overlay off">None</button>
           <button class="btn btn-sm" onclick="resetRadar()">Home</button>
           <button class="btn btn-sm" id="radarExpandBtn" onclick="toggleRadarExpand()" title="Make the map taller">⤢ Expand</button>
+          <button class="btn btn-sm" id="radarMonitorBtn" onclick="toggleRadarMonitor()" title="Always-on monitor view: full screen, current conditions, every layer, auto-refreshing (Esc to exit)">🖥 Monitor</button>
           <button class="btn btn-sm" id="radarFullBtn" onclick="toggleRadarFullscreen()" title="Full screen (Esc to exit)">⛶ Full screen</button>
         </div>
         <button class="refresh-btn" id="ref-radar" onclick="refreshRadarTiles()"><span class="refresh-icon">↻</span> Reload tiles</button>
@@ -3951,7 +3994,7 @@ function render(sources,con,aqiData,hist){
       <input type="range" class="radar-slider" id="radarSlider" min="-180" max="180" value="0" step="30" oninput="scrubRadarSlider(this.value)">
       <span class="radar-time" id="radarTimeLabel">Now</span>
     </div>
-    <div class="radar-map-wrap"><div id="radarMap"></div><div class="radar-time-overlay" id="radarTimeOverlay">Now</div></div>
+    <div class="radar-map-wrap"><div id="radarMap"></div><div class="radar-time-overlay" id="radarTimeOverlay">Now</div><div class="radar-glance" id="radarGlance"></div></div>
     <div class="radar-legend" id="radarLegend"></div>
   </div>
   <div class="two-col">

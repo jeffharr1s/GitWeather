@@ -45,3 +45,4 @@
 - NOAA/NWS forecast source: added as the second keyless provider, including official hourly forecast
   probability and grid quantitative precipitation; keyed providers remain optional.
 - Open: CodePulse complexity warning on weather-watcher.js shows a cached pre-refactor result until the file is saved in VS Code.
+- v1.6.0: radar Monitor mode (full screen, current conditions, all layers, glance readout, 10-min auto-refresh, wake lock, ?monitor=1).
