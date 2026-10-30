@@ -1,6 +1,31 @@
 # PLAN.md
 
-## Active milestone: Two-way Telegram bot
+## Active milestone: Cleaner rolling Today charts
+
+**Outcome:** Weekday beside Today; uncluttered temperature, rain and wind charts from two hours
+before the current hour through ten hours ahead (10 AM means 8 AM-8 PM).
+**Out of scope:** Changing the full forecast charts, alert windows, or provider selection.
+
+| Task | State |
+| --- | --- |
+| Preserve timestamped Open-Meteo past hours without shifting existing forecasts | done |
+| Render compact consensus charts, short time labels, weekday and rolling window | done |
+| Test exact endpoints, midnight, missing history, hourly rollover and desktop/mobile layout | done |
+| Push validated feature branch for review; merge/deploy/tag only when requested | in_progress |
+
+**Acceptance:** 13 hourly points spanning exactly 12 hours; no invented past values; provider
+comparison charts unchanged; tests, script syntax, whitespace and browser smoke pass.
+**Validation (repo root):** `node --test tests/` passed 61 tests before the summary alignment
+regression was added; `node --test tests/today-charts.test.js` then passed all 8 chart tests.
+`node tests/check-cdn-online.js` verified all 4 fingerprints. Both inline scripts compile with
+`vm.Script`; `git diff --check` passes. Playwright live-data smoke at 1480x1000 and iPhone 13
+390x844: no page/console errors, no failed requests, zero horizontal overflow. Browser-only
+favicon requests were fulfilled with 204 (the local server otherwise returns an unrelated 404).
+Clock simulation verified the charts advance from 8 AM-8 PM to 9 AM-9 PM at 11 AM.
+
+**Next action:** Review the feature branch; v1.7.0 is prepared but not merged, deployed, or tagged.
+
+## Previous milestone: Two-way Telegram bot
 
 **Outcome:** @GitweatherBot answers commands and tap buttons within seconds and keeps sending automatic alerts.
 **Why:** the user sent /start, /help, /now, /rain and got nothing. Only one-way alerts existed.

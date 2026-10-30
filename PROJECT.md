@@ -18,6 +18,10 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     The dashboard averages it with Open-Meteo; keyed providers are added when configured.
   - Hourly rain chart overlays source probability lines with blue consensus precipitation bars in inches
     per hour; 0.1 inch aligns with 10% on the 0–1 inch/0–100% scales.
+  - Today shows the weekday beside its title and compact consensus charts spanning two hours back
+    through ten hours ahead (13 hourly points across 12 hours), updated every minute without API calls.
+    Past hours use timestamped Open-Meteo model data (`past_days=1` covers midnight), not observations.
+    Unavailable values remain gaps; full provider-comparison charts and alert windows are unchanged.
   - API keys and Telegram credentials are entered in the page's Settings and stored in that browser's
     localStorage only. They are never in the repo or the deployed files.
   - Quota note: Visual Crossing ≈ 2 refreshes/day on the free plan (~360 records per call, 1000/day).
@@ -77,6 +81,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
+| 1.7.0 | Cleaner Today charts: weekday heading, short time labels and rolling 12-hour window starting two hours back |
 | 1.2.1 | Radar time label sits right beside the slider circle |
 | 1.4.2 | One "Today" section: temperature, rain and wind charts side by side with a now/peak/cools summary |
 | 1.5.0 | Radar overlays are stackable toggles (rain, wind, temp, clouds at once) with All/None buttons |
