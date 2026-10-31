@@ -543,8 +543,11 @@ function openWindDetail(){
 }
 // One-line "now / peak / cools" temperature outline plus a rain-today line, shared by the Today
 // section and the Temperature popup.
-function todayOutlookHtml(){
-  const now=new Date(),h=cachedCon.hourly,s=tempDaySummary(h.map(x=>x.temp),now),th=getThresholds();
+function todayOutlookHtml(now=new Date()){
+  const base=new Date(lastForecastFetchTs);base.setMinutes(0,0,0);
+  const hour=new Date(now);hour.setMinutes(0,0,0);
+  const offset=Math.max(0,Math.floor((hour-base)/3600000));
+  const h=cachedCon.hourly.slice(offset),s=tempDaySummary(h.map(x=>x.temp),now),th=getThresholds();
   let line='';
   if(s){
     const peak=s.peakIdx===0?`Peaking now at <b>${s.peak}°</b>`:`Peak <b>${s.peak}°</b> around <b>${hourClock(s.peakIdx,now)}</b>`;
@@ -563,6 +566,10 @@ function renderTodaySummary(){
   const el=document.getElementById('todaySummary');if(!el||!cachedCon)return;
   const o=todayOutlookHtml();
   el.innerHTML=`<div style="font-size:14px;line-height:1.7;opacity:0.95">${o.line}<br>${o.rain} · ${o.wind}</div>`;
+  const now=new Date(),win=todayChartWindow(now);
+  document.getElementById('todayWeekday').textContent=now.toLocaleDateString('en-US',{weekday:'long'});
+  const clock=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric'});
+  document.getElementById('todayWindow').textContent=`${clock(win.times[0])} – ${clock(win.times[12])} · 12-hour window`;
 }
 function openTempDetail(){
   const now=new Date(),o=todayOutlookHtml(),line=o.line,rain=o.rain;
@@ -2054,7 +2061,7 @@ async function fetchTIO(lat,lon,key){
 async function fetchOM(lat,lon){
   log('info','Open-Meteo','Fetching 16-day forecast');
   recordApiUsage('Open-Meteo',1);
-  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,cloudcover&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,weathercode&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&forecast_days=16&timezone=auto`);
+  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,cloudcover&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,weathercode&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&past_days=1&forecast_days=16&timezone=auto`);
   if(!r.ok){log('err','Open-Meteo',`HTTP ${r.status}`);throw new Error(`HTTP ${r.status}`)}
   const data=await r.json();
   log('ok','Open-Meteo',`Hourly: ${(data.hourly?.time||[]).length}, Daily: ${(data.daily?.time||[]).length}`);
@@ -2257,13 +2264,21 @@ function normTIO(data){
 function omWMO(code){if(code<=1)return'☀️';if(code<=3)return'⛅';if(code<=48)return'🌫️';if(code<=57)return'🌧️';if(code<=67)return'🌧️';if(code<=77)return'❄️';if(code<=82)return'🌧️';if(code<=86)return'❄️';return'⛈️'}
 function normOM(data){
   const hourly=[],daily=[],h=data.hourly||{},dd=data.daily||{};
+  const todayStart=new Date();todayStart.setHours(0,0,0,0);
+  const chartHourly=(h.time||[]).map((t,i)=>({
+    timestamp:new Date(t).getTime(),
+    temp:h.temperature_2m?.[i]??null,
+    wind:h.wind_speed_10m?.[i]??null,
+    precip:h.precipitation_probability?.[i]??null,
+    precipAmt:h.precipitation?.[i]??null
+  }));
   const nowDate=new Date().toDateString();
   cachedUV=[];cachedCloud=[];
   const nowHourOM=new Date().getHours();
   (h.time||[]).forEach((t,i)=>{if(new Date(t).toDateString()===nowDate&&new Date(t).getHours()>=nowHourOM){const hh=String(new Date(t).getHours()).padStart(2,'0')+':00';hourly.push({time:hh,temp:Math.round(h.temperature_2m[i]),feelsLike:Math.round(h.temperature_2m[i]),humidity:Math.round(h.relative_humidity_2m[i]||0),wind:Math.round(h.wind_speed_10m[i]||0),windGust:Math.round(h.wind_gusts_10m[i]||0),windDir:h.wind_direction_10m[i]||0,precip:Math.round(h.precipitation_probability[i]||0),precipAmt:Math.round((h.precipitation?h.precipitation[i]:0||0)*100)/100,condition:''});cachedUV.push({time:hh,uv:h.uv_index?Math.round(h.uv_index[i]*10)/10:0});cachedCloud.push({time:hh,cloud:h.cloudcover?Math.round(h.cloudcover[i]):0})}});
-  (dd.time||[]).forEach((t,i)=>daily.push({date:t,tempMax:Math.round(dd.temperature_2m_max[i]),tempMin:Math.round(dd.temperature_2m_min[i]),precip:Math.round(dd.precipitation_probability_max[i]||0),precipAmt:Math.round((dd.precipitation_sum?dd.precipitation_sum[i]:0||0)*100)/100,wind:Math.round(dd.wind_speed_10m_max[i]||0),windGust:Math.round(dd.wind_gusts_10m_max[i]||0),windDir:dd.wind_direction_10m_dominant[i]||0,humidity:0,condition:'',icon:omWMO(dd.weathercode?dd.weathercode[i]:0)}));
+  (dd.time||[]).forEach((t,i)=>{if(new Date(t+'T00:00:00')<todayStart)return;daily.push({date:t,tempMax:Math.round(dd.temperature_2m_max[i]),tempMin:Math.round(dd.temperature_2m_min[i]),precip:Math.round(dd.precipitation_probability_max[i]||0),precipAmt:Math.round((dd.precipitation_sum?dd.precipitation_sum[i]:0||0)*100)/100,wind:Math.round(dd.wind_speed_10m_max[i]||0),windGust:Math.round(dd.wind_gusts_10m_max[i]||0),windDir:dd.wind_direction_10m_dominant[i]||0,humidity:0,condition:'',icon:omWMO(dd.weathercode?dd.weathercode[i]:0)})});
   const f=hourly[0]||{temp:0,feelsLike:0,humidity:0,wind:0,windGust:0,windDir:0,condition:'',precip:0};
-  return{current:{...f},hourly,daily,source:'Open-Meteo'};
+  return{current:{...f},hourly,daily,chartHourly,source:'Open-Meteo'};
 }
 function nwsPrecipIn(period){
   const q=period.quantitativePrecipitation;
@@ -2307,7 +2322,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.6.0';
+const APP_VERSION='1.7.0';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -3599,8 +3614,60 @@ function renderForecastOverviews(){
       return`<div class="fc-run">💨 <b>${hourStamp(r.startIdx,now)} → ${hourStamp(r.endIdx+1,now)}</b> (${r.endIdx+1-r.startIdx} h)<br>${windIntensityWord(peak)==='Windy'?'Windy':windIntensityWord(peak)+' winds'} · gusts up to <b>${peak} mph</b> (typically ${avg} mph) from ${windDir(h[r.startIdx].windDir)}</div>`}).join(''):'<div class="fc-empty">No winds at or above your alert threshold anywhere in the forecast.</div>';
   }
 }
+function todayChartWindow(now=new Date()){
+  const hour=new Date(now);hour.setMinutes(0,0,0);
+  const times=Array.from({length:13},(_,i)=>hour.getTime()+(i-2)*3600000);
+  const base=new Date(lastForecastFetchTs);base.setMinutes(0,0,0);
+  const model=new Map((cachedSources.find(s=>s.source==='Open-Meteo')?.chartHourly||[]).map(h=>[h.timestamp,h]));
+  const points=times.map(t=>{
+    const i=(t-base.getTime())/3600000;
+    // Historical context is modeled, not an observation or a backdated current forecast.
+    if(t<hour.getTime())return model.get(t)||null;
+    return(Number.isInteger(i)&&i>=0?cachedCon.hourly[i]:null)||model.get(t)||null;
+  });
+  return{times,points};
+}
+function renderTodayChart(kind,now=new Date()){
+  if(!cachedCon)return;
+  const canvas=document.getElementById(`${kind}TodayChart`);if(!canvas)return;
+  const key=kind+'Today',win=todayChartWindow(now);
+  const values=field=>win.points.map(h=>h?.[field]??null);
+  const line=(label,data,color)=>({label,data,borderColor:color,borderWidth:2,tension:0.3,pointRadius:0,pointHitRadius:12,fill:false,spanGaps:false});
+  const labels=win.times.map(t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric'}));
+  const ds=[],scales={
+    x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.65)',maxTicksLimit:7,maxRotation:0,font:{size:11}}},
+    y:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.65)',maxTicksLimit:5}}
+  };
+  if(kind==='temp'){
+    ds.push(line('Temperature',values('temp'),'#a78bfa'));
+    scales.y.ticks.callback=v=>v+'°';
+  }else if(kind==='precip'){
+    const amounts=values('precipAmt'),max=Math.max(1,Math.ceil(Math.max(0,...amounts.filter(v=>v!=null))*10)/10);
+    ds.push({type:'bar',label:'Expected rain',data:amounts,yAxisID:'rainAmount',backgroundColor:'rgba(59,130,246,0.38)',borderColor:'#60a5fa',borderWidth:1,borderRadius:2,order:2});
+    ds.push({...line('Rain chance',values('precip'),'#60a5fa'),yAxisID:'y',order:1});
+    scales.y.min=0;scales.y.max=100;scales.y.ticks.callback=v=>v+'%';
+    scales.rainAmount={min:0,max,position:'right',grid:{drawOnChartArea:false},ticks:{maxTicksLimit:5,color:'#60a5fa',callback:v=>Number(v).toFixed(1)+'"'}};
+  }else{
+    ds.push(line('Wind',values('wind'),'#60a5fa'));
+    ds.push({...line('Alert threshold',Array(13).fill(getThresholds().wind),'#ff6b6b'),borderWidth:1,borderDash:[4,4]});
+    scales.y.min=0;scales.y.ticks.callback=v=>v+' mph';
+  }
+  if(charts[key])charts[key].destroy();
+  charts[key]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{
+    responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:false},tooltip:{filter:item=>item.dataset.label!=='Alert threshold',callbacks:{
+      title:items=>items.length?new Date(win.times[items[0].dataIndex]).toLocaleString('en-US',{weekday:'short',hour:'numeric'}):'',
+      label:item=>`${item.dataset.label}: ${item.parsed.y}${item.dataset.yAxisID==='rainAmount'?' in/hr':kind==='precip'?'%':kind==='wind'?' mph':'°F'}`
+    }}},scales
+  }});
+}
+function updateTodayCharts(){
+  if(!cachedCon)return;
+  renderTodaySummary();
+  ['temp','precip','wind'].forEach(kind=>renderTodayChart(kind));
+}
 function renderPrecipChart(canvasId,toggleId,chartsKey,hoursLimit){
-  if(!canvasId){renderForecastOverviews();renderPrecipChart('precipTodayChart','precipToggles','precipToday',24-new Date().getHours())}
+  if(!canvasId){renderForecastOverviews();renderTodayChart('precip')}
   const N=hoursLimit||Infinity;
   canvasId=canvasId||'precipChart';toggleId=toggleId||'precipToggles';chartsKey=chartsKey||'precip';
   const labels=hourLabels(Math.min(N,(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length));
@@ -3616,7 +3683,7 @@ function renderPrecipChart(canvasId,toggleId,chartsKey,hoursLimit){
   charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}},tooltip:{callbacks:{label:ctx=>ctx.dataset.yAxisID==='rainAmount'?`${ctx.dataset.label}: ${Number(ctx.parsed.y).toFixed(2)} in`:`${ctx.dataset.label}: ${ctx.parsed.y}%`}}},scales:{y:{min:0,max:100,position:'left',title:{display:true,text:'Chance (%)',color:'rgba(255,255,255,0.55)',font:{size:10}},grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+'%',color:'rgba(255,255,255,0.5)'}},rainAmount:{min:0,max:rainAxisMax,position:'right',title:{display:true,text:'Rain amount (in/hr)',color:'rgba(96,165,250,0.85)',font:{size:10}},grid:{drawOnChartArea:false},ticks:{stepSize:rainAxisMax<=1?0.1:undefined,maxTicksLimit:11,callback:v=>`${Number(v).toFixed(1)}"`,color:'rgba(96,165,250,0.85)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
 }
 function renderWindChart(canvasId,toggleId,chartsKey,hoursLimit){
-  if(!canvasId){renderForecastOverviews();renderWindChart('windTodayChart','windToggles','windToday',24-new Date().getHours())}
+  if(!canvasId){renderForecastOverviews();renderTodayChart('wind')}
   const N=hoursLimit||Infinity;
   canvasId=canvasId||'windChart';toggleId=toggleId||'windToggles';chartsKey=chartsKey||'wind';
   const th=getThresholds(),labels=hourLabels(Math.min(N,(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length));
@@ -3629,7 +3696,7 @@ function renderWindChart(canvasId,toggleId,chartsKey,hoursLimit){
   charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+' mph',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
 }
 function renderTempChart(canvasId,chartsKey,hoursLimit){
-  if(!canvasId){renderTempChart('tempTodayChart','tempToday',24-new Date().getHours());renderTodaySummary()}
+  if(!canvasId){renderTodayChart('temp');renderTodaySummary()}
   canvasId=canvasId||'tempChart';chartsKey=chartsKey||'temp';
   const N=hoursLimit||Infinity;
   const labels=hourLabels(Math.min(N,(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length));
@@ -3960,13 +4027,15 @@ function render(sources,con,aqiData,hist){
   <div class="section-header"><h2 style="font-size:16px;font-weight:400">Current conditions</h2><div><button class="refresh-btn" id="ref-current" onclick="refreshCurrent()"><span class="refresh-icon">↻</span> Refresh</button></div></div>
   <div class="metrics" id="metricsGrid"></div>
   <div class="section glass">
-    <div class="section-header"><h2>Today</h2></div>
+    <div class="section-header"><h2>Today <span id="todayWeekday" style="font-weight:400;opacity:0.75;margin-left:8px"></span></h2></div>
     <div class="section-sub" id="todaySummary">Rest of today: temperature, rain and wind</div>
+    <div class="section-sub" id="todayWindow"></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">
-      <div><div style="font-size:13px;opacity:0.75;margin-bottom:6px">Temperature</div><div class="chart-container" style="height:220px"><canvas id="tempTodayChart"></canvas></div></div>
-      <div><div style="font-size:13px;opacity:0.75;margin-bottom:6px">Rain: chance (lines), inches per hour (bars)</div><div class="chart-container" style="height:220px"><canvas id="precipTodayChart"></canvas></div></div>
-      <div><div style="font-size:13px;opacity:0.75;margin-bottom:6px">Wind · alert threshold ${th.wind} mph</div><div class="chart-container" style="height:220px"><canvas id="windTodayChart"></canvas></div></div>
+      <div><div style="font-size:13px;opacity:0.75;margin-bottom:6px">Temperature</div><div class="chart-container" style="height:220px"><canvas id="tempTodayChart" role="img" aria-label="Temperature, rolling 12-hour window"></canvas></div></div>
+      <div><div style="font-size:13px;opacity:0.75;margin-bottom:6px">Rain chance · bars: inches per hour</div><div class="chart-container" style="height:220px"><canvas id="precipTodayChart" role="img" aria-label="Rain chance and amount, rolling 12-hour window"></canvas></div></div>
+      <div><div style="font-size:13px;opacity:0.75;margin-bottom:6px">Wind · dashed alert threshold ${th.wind} mph</div><div class="chart-container" style="height:220px"><canvas id="windTodayChart" role="img" aria-label="Wind speed, rolling 12-hour window"></canvas></div></div>
     </div>
+    <details style="font-size:12px;opacity:0.75;margin-top:12px"><summary>About these charts</summary><p>Two hours back, ten hours ahead. Past hours are Open-Meteo model data, not observations. Forecasts use consensus, or Open-Meteo when consensus is unavailable. Gaps mean no data. Provider comparisons remain in the full forecast charts below.</p></details>
   </div>
   <div class="radar-section glass">
     <div style="display:flex;justify-content:space-between;align-items:center;padding:20px 20px 0;flex-wrap:wrap;gap:8px">
@@ -4114,6 +4183,7 @@ function updateHeaderClock(){
   el.textContent=new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'});
 }
 updateHeaderClock();setInterval(updateHeaderClock,1000);
+setInterval(updateTodayCharts,60000);
 // When the file on disk was last saved — if this doesn't match the latest change, the tab is showing a
 // cached copy and needs a reload (the VS Code preview tab in particular holds onto old versions).
 document.getElementById('buildStamp').textContent='v'+APP_VERSION+' · '+new Date(document.lastModified).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
