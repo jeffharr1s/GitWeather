@@ -116,7 +116,7 @@ body.radar-full-open{overflow:hidden}
 .radar-controls{display:flex;align-items:center;gap:8px;padding:12px 20px;border-bottom:1px solid rgba(255,255,255,0.08);flex-wrap:wrap}
 .radar-controls button{background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:6px 14px;color:#fff;cursor:pointer;font-size:14px;font-family:inherit;transition:background 0.2s}
 .radar-controls button:hover{background:rgba(255,255,255,0.3)}
-.radar-time{font-size:14px;font-weight:500;opacity:1;margin-left:6px;white-space:nowrap}
+.radar-time{font-size:14px;font-weight:500;opacity:1;margin-left:6px;max-width:100%;overflow-wrap:anywhere}
 .radar-slider{flex:1;max-width:200px;-webkit-appearance:none;background:rgba(255,255,255,0.2);height:4px;border-radius:2px;outline:none}
 .radar-slider::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;cursor:pointer}
 .radar-layers{display:flex;gap:6px;margin-left:12px;flex-wrap:wrap}
@@ -210,7 +210,7 @@ body.radar-full-open{overflow:hidden}
 /* Sits directly on the map, right where your eyes already are while scrubbing/watching the radar
    animate — the controls-row time label alone meant looking away from the map to read it, then back
    again to see what changed. Both stay in sync (see setRadarTimeLabel). */
-.radar-time-overlay{position:absolute;top:10px;right:10px;z-index:1000;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);padding:5px 12px;border-radius:8px;font-size:13px;font-weight:500;pointer-events:none}
+.radar-time-overlay{position:absolute;top:10px;right:10px;max-width:calc(100% - 66px);overflow-wrap:anywhere;z-index:1000;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);padding:5px 12px;border-radius:8px;font-size:13px;font-weight:500;pointer-events:none}
 .radar-legend{display:flex;align-items:center;gap:16px;padding:10px 20px;border-top:1px solid rgba(255,255,255,0.08);flex-wrap:wrap}
 .radar-legend-title{font-size:11px;text-transform:uppercase;letter-spacing:1px;opacity:0.5;margin-right:4px}
 .radar-legend-bar{height:12px;width:200px;border-radius:6px;position:relative}
@@ -281,7 +281,7 @@ body.radar-full-open{overflow:hidden}
 const API_COLORS={'Visual Crossing':'#60a5fa','OpenWeatherMap':'#f87171','Tomorrow.io':'#34d399','Open-Meteo':'#fbbf24','NOAA/NWS':'#38bdf8','Consensus':'#a78bfa'};
 const DEFAULT_LAT=33.7879,DEFAULT_LON=-117.8531;
 let charts={},radarMap,radarLayer,radarPlaying=false,radarInterval,currentRadarType='precipitation_new',radarActive=new Set(['precipitation_new']),radarTileLayers={};
-let rainviewerHost='',rainviewerFrames=[],rainviewerNowIndex=-1,rainviewerFrameIndex=-1,radarAutoTimer=null,radarHealing=false;
+let rainviewerHost='',rainviewerFrames=[],rainviewerFrameIndex=-1,radarAutoTimer=null,radarWindowTimer=null,radarHealing=false;
 // Frame-index -> already-built L.tileLayer, kept on the map at opacity 0 once loaded so stepping
 // through the animation swaps opacity on tiles already in the browser (instant, crossfadeable)
 // instead of tearing down and re-fetching a whole new tile layer every ~1s — that add/remove/refetch
@@ -2322,7 +2322,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.7.0';
+const APP_VERSION='1.8.0';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -2358,11 +2358,10 @@ async function loadRainviewerFrames(){
     if(!r.ok)throw new Error('HTTP '+r.status);
     const d=await r.json();
     rainviewerHost=d.host;
-    rainviewerFrames=[...(d.radar?.past||[]),...(d.radar?.nowcast||[])];
-    rainviewerNowIndex=(d.radar?.past||[]).length-1;
-    rainviewerFrameIndex=rainviewerNowIndex;
+    rainviewerFrames=[...(d.radar?.past||[])];
+    rainviewerFrameIndex=rainviewerFrames.length-1;
     log('ok','RainViewer',`Loaded ${rainviewerFrames.length} radar frames`);
-  }catch(e){rainviewerFrames=[];rainviewerNowIndex=-1;rainviewerFrameIndex=-1;log('err','RainViewer','Failed to load radar frames',e.message)}
+  }catch(e){rainviewerFrames=[];rainviewerFrameIndex=-1;log('err','RainViewer','Failed to load radar frames',e.message)}
 }
 // RainViewer's composite radar imagery only actually exists up to zoom 7 — requesting z8+ doesn't
 // 404, it returns a literal "Zoom Level Not Supported" placeholder PNG rendered as if it were real
@@ -2394,8 +2393,12 @@ async function initRadar(){
   if(radarAutoTimer)clearInterval(radarAutoTimer);
   radarAutoTimer=setInterval(async()=>{
     await loadRainviewerFrames();
-    if(radarActive.has('precipitation_new'))applyRadarLayers();
+    if(radarActive.has('precipitation_new'))applyRadarLayers(true);
   },600000);
+  if(radarWindowTimer)clearInterval(radarWindowTimer);
+  radarWindowTimer=setInterval(()=>{
+    if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
+  },60000);
 }
 function resetRadar(){if(radarMap)radarMap.setView([userLat,userLon],9,{animate:true})}
 // Re-measure the map after its container changes size; the wind canvas re-fits via the map's own
@@ -2470,7 +2473,7 @@ function attachRadarErrorHealing(layer,type){
     radarHealing=true;
     log('info','RainViewer','Radar tile failed to load — refreshing frame list and rebuilding layer');
     await loadRainviewerFrames();
-    if(radarActive.has('precipitation_new'))applyRadarLayers();
+    if(radarActive.has('precipitation_new'))applyRadarLayers(true);
     radarHealing=false;
   });
 }
@@ -2503,6 +2506,7 @@ function windVector(speed,dirDeg){const r=dirDeg*Math.PI/180;return{u:-speed*Mat
 // Hourly forecast grids (g.hours[h] = {u,v}) blended linearly between neighbouring hours, so scrubbing
 // or playing the time slider changes the wind smoothly instead of jumping hour to hour.
 function sampleWindGrid(g,lat,lng,t){
+  t+=g.pastHours||0;
   const h0=Math.max(0,Math.min(g.hours.length-1,Math.floor(t))),h1=Math.min(g.hours.length-1,h0+1),f=Math.max(0,Math.min(1,t-h0));
   const a=sampleWindCell(g,g.hours[h0],lat,lng);
   if(h1===h0||f===0)return a;
@@ -2525,7 +2529,7 @@ function windTimeLabel(wf){
 }
 function updateWindArrows(wf){
   if(!wf.grid)return;
-  const g=wf.grid,h=Math.max(0,Math.min(g.hours.length-1,Math.round(wf.t)));
+  const g=wf.grid,h=Math.max(0,Math.min(g.hours.length-1,Math.round(wf.t)+(g.pastHours||0)));
   if(wf.arrowHour===h)return;
   wf.arrowHour=h;wf.arrows.clearLayers();
   g.pts.forEach((pt,i)=>{
@@ -2534,11 +2538,11 @@ function updateWindArrows(wf){
       html:`<div style="text-align:center;color:${windColor(s)};text-shadow:0 0 3px #000,0 0 3px #000;font-weight:700;line-height:1"><div style="font-size:20px;transform:rotate(${dir+180}deg)">↑</div><div style="font-size:11px">${Math.round(s)}</div></div>`})}).addTo(wf.arrows);
   });
 }
-// Moves the wind clock (0..24 forecast hours) and keeps slider, label, arrows and — when paused —
+// Moves the wind clock (-2..24 model hours) and keeps slider, label, arrows and — when paused —
 // the static streamlines in sync with it.
 function setWindTime(t){
   const wf=windField;if(!wf)return;
-  wf.t=Math.max(0,Math.min(WIND_HOURS,t));
+  wf.t=Math.max(-(wf.grid?.pastHours||0),Math.min(WIND_HOURS,t));
   const slider=document.getElementById('radarSlider');
   if(currentRadarType==='wind_new'){
     if(slider)slider.value=Math.round(-180+wf.t/WIND_HOURS*360);
@@ -2579,13 +2583,14 @@ async function loadWindGrid(wf){
   }
   const token=++wf.token;
   try{
-    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m&forecast_days=3&timeformat=unixtime&wind_speed_unit=mph`);
+    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m&past_days=1&forecast_days=3&timeformat=unixtime&wind_speed_unit=mph`);
     if(!res.ok)throw new Error('HTTP '+res.status);
     let d=await res.json();if(!Array.isArray(d))d=[d];
     if(wf.stopped||token!==wf.token)return;
     const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=Math.max(0,times.findIndex(x=>x>=t0));
-    const g={bounds:b,rows,cols,t0:times[start],pts:lats.map((la,i)=>[la,lons[i]]),hours:[]};
-    for(let h=0;h<=WIND_HOURS&&start+h<times.length;h++){
+    const pastHours=Math.min(2,start);
+    const g={bounds:b,rows,cols,t0:times[start],pastHours,pts:lats.map((la,i)=>[la,lons[i]]),hours:[]};
+    for(let h=-pastHours;h<=WIND_HOURS&&start+h<times.length;h++){
       const e={u:[],v:[],spd:[],dir:[]};
       d.forEach(p=>{
         const s=p.hourly.wind_speed_10m[start+h]||0,dir=p.hourly.wind_direction_10m[start+h]||0,vec=windVector(s,dir);
@@ -2596,6 +2601,7 @@ async function loadWindGrid(wf){
     wf.grid=g;wf.arrowHour=-1;
     wf.t=Math.min(wf.t,g.hours.length-1);
     setWindTime(wf.t);
+    if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
   }catch(e){log('err','Wind map','Wind grid fetch failed',e.message)}
 }
 function startWindField(){
@@ -2687,6 +2693,45 @@ function setRainFcTime(t){
   }
   drawRainFc(rf);
 }
+const RADAR_PAST_MINUTES=120,RADAR_FUTURE_MINUTES=600;
+let radarTimelineMinutes=0;
+function radarTimelineTimestamp(minutes,now=Date.now()){
+  return Math.floor(now/3600000)*3600000+minutes*60000;
+}
+function radarPastFrameIndex(timestamp){
+  let best=-1,distance=Infinity;
+  rainviewerFrames.forEach((frame,i)=>{
+    const delta=Math.abs(frame.time*1000-timestamp);
+    if(delta<=600000&&delta<distance){best=i;distance=delta}
+  });
+  return best;
+}
+function setRadarTimelineTime(minutes){
+  radarTimelineMinutes=Math.max(-RADAR_PAST_MINUTES,Math.min(RADAR_FUTURE_MINUTES,Number(minutes)));
+  const timestamp=radarTimelineTimestamp(radarTimelineMinutes);
+  document.getElementById('radarSlider').value=radarTimelineMinutes;
+  Object.values(rainviewerLayerCache).forEach(layer=>layer.setOpacity(0));
+  if(rainFc)rainFc.canvas.style.display='none';
+  const clock=new Date(timestamp).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'});
+  if(radarTimelineMinutes<=0){
+    const idx=radarPastFrameIndex(timestamp);
+    if(idx>=0){
+      setRainviewerFrameIndex(idx);
+      const actual=new Date(rainviewerFrames[idx].time*1000).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'});
+      setRadarTimeLabel(`${actual} (observed radar)`);
+    }else setRadarTimeLabel(`${clock} (radar unavailable)`);
+  }else{
+    const rf=rainFc,t=rf?.grid?(timestamp/1000-rf.grid.t0)/3600:-1;
+    if(rf?.grid&&t>=0&&t<=rf.grid.hours.length-1){
+      rf.canvas.style.display='';
+      setRainFcTime(t);
+      const hours=Math.floor(radarTimelineMinutes/60),minutes=radarTimelineMinutes%60;
+      const ahead=`${hours?hours+'h':''}${minutes?' '+minutes+'m':''}`.trim();
+      setRadarTimeLabel(`${clock} (+${ahead} model forecast)`);
+    }else setRadarTimeLabel(`${clock} (rain forecast unavailable)`);
+  }
+  if(windField?.grid)setWindTime((timestamp/1000-windField.grid.t0)/3600);
+}
 async function loadRainFcGrid(rf){
   const b=radarMap.getBounds().pad(0.1),rows=9,cols=12,lats=[],lons=[];
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
@@ -2699,13 +2744,25 @@ async function loadRainFcGrid(rf){
     if(!res.ok)throw new Error('HTTP '+res.status);
     let d=await res.json();if(!Array.isArray(d))d=[d];
     if(rf.stopped||token!==rf.token)return;
-    const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=Math.max(0,times.findIndex(x=>x>=t0));
+    const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=times.findIndex(x=>x>=t0);
+    if(start<0||d.length!==rows*cols)throw new Error('Rain forecast grid has no current coverage or is incomplete');
     const g={bounds:b,rows,cols,t0:times[start],hours:[]};
-    for(let h=0;h<=RAIN_FC_HOURS&&start+h<times.length;h++)g.hours.push(d.map(p=>p.hourly.precipitation[start+h]||0));
+    for(let h=0;h<=RAIN_FC_HOURS&&start+h<times.length;h++){
+      const values=d.map(p=>p.hourly.precipitation[start+h]);
+      if(values.some(v=>!Number.isFinite(v)||v<0)||d.some(p=>p.hourly.time[start+h]!==times[start+h]))throw new Error('Rain forecast grid contains missing or misaligned hourly data');
+      g.hours.push(values);
+    }
     rf.grid=g;rf.tmp.width=cols;rf.tmp.height=rows;
     rf.t=Math.min(rf.t,g.hours.length-1);
-    setRainFcTime(rf.t);
-  }catch(e){log('err','Rain forecast map','Grid fetch failed',e.message)}
+    if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
+    else setRainFcTime(rf.t);
+  }catch(e){
+    if(rf.stopped||token!==rf.token)return;
+    rf.grid=null;rf.ctx.clearRect(0,0,rf.canvas.width,rf.canvas.height);
+    log('err','Rain forecast map','Grid fetch failed',e.message);
+    if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
+    else setRadarTimeLabel('Rain forecast unavailable');
+  }
 }
 function startRainFc(){
   const container=radarMap.getContainer(),canvas=document.createElement('canvas');
@@ -2747,7 +2804,7 @@ function showRadarNow(){
 }
 function setRadarOverlays(types){radarActive=new Set(types);applyRadarLayers()}
 function setRadarLayer(type){setRadarOverlays([type])}
-function applyRadarLayers(){
+function applyRadarLayers(preserveTime=false){
   currentRadarType=radarDriver();
   clearRainviewerCache();
   stopWindField();
@@ -2757,6 +2814,10 @@ function applyRadarLayers(){
   Object.values(radarTileLayers).forEach(l=>radarMap.removeLayer(l));
   radarTileLayers={};
   const slider=document.getElementById('radarSlider');
+  slider.min=currentRadarType==='precipitation_new'?-RADAR_PAST_MINUTES:-180;
+  slider.max=currentRadarType==='precipitation_new'?RADAR_FUTURE_MINUTES:180;
+  slider.step=currentRadarType==='precipitation_new'?10:30;
+  slider.setAttribute('aria-label',currentRadarType==='precipitation_new'?'Rain timeline: 2 hours back to 10 hours ahead':currentRadarType==='rain_fc'?'Rain forecast: now to 48 hours ahead':'Wind forecast: now to 24 hours ahead');
   const nowLabel=()=>setRadarTimeLabel(new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}));
   const keys=getKeys();
   ['temp_new','clouds_new'].forEach(type=>{
@@ -2772,24 +2833,15 @@ function applyRadarLayers(){
     slider.value=-180;
     setRadarTimeLabel('Loading rain forecast…');
   }else if(radarActive.has('precipitation_new')){
-    if(rainviewerFrames.length){
-      rainviewerFrameIndex=rainviewerNowIndex;
-      radarLayer=getOrCreateFrameLayer(rainviewerFrameIndex);
-      radarLayer.setOpacity(0.75);
-      slider.value=0;
-      setRadarTimeLabel(new Date(rainviewerFrames[rainviewerFrameIndex].time*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}));
-    }else{
-      log('info','RainViewer','No frames loaded — falling back to OpenWeatherMap precipitation tiles (less reliable for light rain)');
-      if(keys.owm)radarTileLayers.precipitation_new=L.tileLayer(`https://tile.openweathermap.org/map/precipitation_new/{z}/{x}/{y}.png?appid=${keys.owm}`,{opacity:0.6,maxZoom:18,errorTileUrl:TRANSPARENT_TILE}).addTo(radarMap);
-      nowLabel();
-    }
+    if(!preserveTime)radarTimelineMinutes=0;
+    startRainFc();
+    setRadarTimelineTime(radarTimelineMinutes);
   }
   document.querySelectorAll('.radar-layer-btn').forEach(b=>{b.classList.toggle('btn-active',radarActive.has(b.dataset.layer))});
   updateRadarLegend([...radarActive]);
   if(radarPlaying){clearInterval(radarInterval);startRadarPlayback()}
 }
-// Slider/play only actually scrub real frames for the Rain layer (RainViewer gives us real past +
-// nowcast frames); other layers keep showing "now" since OWM's free tiles have no time dimension.
+// Past Rain positions scrub observed RainViewer frames; future positions use the model canvas.
 // Both the outgoing and incoming frame are already-loaded layers sitting on the map — this just
 // crossfades their opacity (CSS transition on .radar-frame-layer) instead of swapping tile layers,
 // which is what made stepping through frames look like a hard jump-cut before.
@@ -2797,14 +2849,10 @@ function setRainviewerFrameIndex(idx){
   if(!rainviewerFrames.length)return;
   const prevIdx=rainviewerFrameIndex;
   rainviewerFrameIndex=Math.max(0,Math.min(rainviewerFrames.length-1,idx));
-  const frame=rainviewerFrames[rainviewerFrameIndex];
   const nextLayer=getOrCreateFrameLayer(rainviewerFrameIndex);
   nextLayer.setOpacity(0.75);
   if(prevIdx!==rainviewerFrameIndex&&rainviewerLayerCache[prevIdx])rainviewerLayerCache[prevIdx].setOpacity(0);
   radarLayer=nextLayer;
-  const label=rainviewerFrameIndex>rainviewerNowIndex?' (forecast)':rainviewerFrameIndex<rainviewerNowIndex?' (past)':'';
-  setRadarTimeLabel(new Date(frame.time*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+label);
-  if(windField)setWindTime(Math.max(0,(frame.time*1000-Date.now())/3600000));
 }
 // Fetch every frame's tiles up front (hidden, opacity 0) so by the time playback starts, stepping
 // through frames is a pure opacity crossfade with zero network wait — the stutter in the animation
@@ -2815,16 +2863,14 @@ function preloadRainviewerFrames(){
 function scrubRadarSlider(val){
   if(currentRadarType==='wind_new'){setWindTime((Number(val)+180)/360*WIND_HOURS);return}
   if(currentRadarType==='rain_fc'){setRainFcTime((Number(val)+180)/360*RAIN_FC_HOURS);return}
-  if(currentRadarType!=='precipitation_new'||!rainviewerFrames.length)return;
-  const pct=(val-(-180))/360,idx=Math.round(pct*(rainviewerFrames.length-1));
-  setRainviewerFrameIndex(idx);
+  if(currentRadarType==='precipitation_new')setRadarTimelineTime(val);
 }
 function updateRadarLegend(types){
   const el=document.getElementById('radarLegend');if(!el)return;
   if(!Array.isArray(types))types=[types];
   const legends={
     precipitation_new:{
-      title:'Precipitation intensity',
+      title:'Observed radar intensity · timeline: 2 hours back to 10 hours ahead',
       gradient:'linear-gradient(to right, rgba(120,120,190,0) 0%, #0000ff 15%, #00ff00 35%, #ffff00 55%, #ff8800 70%, #ff0000 85%, #aa0060 100%)',
       labels:['None','Light','Moderate','Heavy','Intense','Extreme']
     },
@@ -2839,16 +2885,21 @@ function updateRadarLegend(types){
       labels:['Calm','8 mph','15 mph','25 mph','40 mph','60+ mph']
     },
     temp_new:{
-      title:'Temperature',
+      title:'Temperature (current tiles only; does not follow the timeline)',
       gradient:'linear-gradient(to right, #821692 0%, #0000ff 15%, #01b0f1 30%, #00ff00 45%, #ffff00 60%, #ff8800 75%, #ff0000 90%, #8b0000 100%)',
       labels:['-40°F','-10°F','15°F','40°F','60°F','80°F','100°F','120°F']
     },
     clouds_new:{
-      title:'Cloud cover',
+      title:'Cloud cover (current tiles only; does not follow the timeline)',
       gradient:'linear-gradient(to right, rgba(255,255,255,0) 0%, rgba(255,255,255,0.15) 25%, rgba(255,255,255,0.35) 50%, rgba(255,255,255,0.55) 75%, rgba(255,255,255,0.8) 100%)',
       labels:['Clear','25%','50%','75%','100%']
     }
   };
+  if(types.includes('precipitation_new')){
+    types=[...types];
+    types.splice(types.indexOf('precipitation_new')+1,0,'rain_fc');
+    legends.rain_fc={...legends.rain_fc,title:'Future rain intensity: 10 hours ahead (computer model, ~10 mile detail, not observed radar)'};
+  }
   if(!types.length){el.innerHTML='<div class="radar-legend-title">No overlays on. Tap a layer button to add one.</div>';return}
   el.innerHTML=types.map(type=>{
     const cfg=legends[type]||legends.precipitation_new;
@@ -2883,24 +2934,15 @@ function startRadarPlayback(){
     // One forecast hour per second, looping 0..24h; the slider, clock label and arrows follow along.
     radarInterval=setInterval(()=>{
       const wf=windField;if(!wf||!wf.grid)return;
-      const max=wf.grid.hours.length-1;
+      const max=Math.min(WIND_HOURS,wf.grid.hours.length-1-(wf.grid.pastHours||0));
       setWindTime(wf.t>=max?0:Math.min(max,wf.t+0.1));
     },100);
     return;
   }
-  if(currentRadarType==='precipitation_new'&&rainviewerFrames.length){
-    // Starts at NOW and plays forward into the nowcast/forecast frames first — that's the part worth
-    // seeing live, not the past. It only wraps back into the past frames after exhausting the future
-    // ones, then rolls back around to now. Starting at idx 0 (the oldest past frame) made every play
-    // press begin with a wait through history before ever reaching the present, let alone the future.
-    // All frames are preloaded (see preloadRainviewerFrames) so each step is just an opacity
-    // crossfade — 700ms between steps comfortably fits the 450ms CSS fade without steps stacking up.
+  if(currentRadarType==='precipitation_new'){
     preloadRainviewerFrames();
-    let idx=rainviewerNowIndex>=0?rainviewerNowIndex:0;
     radarInterval=setInterval(()=>{
-      setRainviewerFrameIndex(idx);
-      document.getElementById('radarSlider').value=Math.round(-180+(idx/(rainviewerFrames.length-1))*360);
-      idx=(idx+1)%rainviewerFrames.length;
+      setRadarTimelineTime(radarTimelineMinutes>=RADAR_FUTURE_MINUTES?-RADAR_PAST_MINUTES:radarTimelineMinutes+10);
     },700);
   }else{
     // No time dimension on the OWM layers — just sweep the (cosmetic) slider/clock label.
@@ -4043,7 +4085,7 @@ function render(sources,con,aqiData,hist){
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <div class="radar-layers">
           <button class="btn btn-sm" onclick="showRadarNow()" title="Current conditions: pause, jump to the present and turn every layer on">Now</button>
-          <button class="btn btn-sm radar-layer-btn btn-active" data-layer="precipitation_new" onclick="toggleRadarOverlay('precipitation_new')" title="Toggle live radar rain">Rain</button>
+          <button class="btn btn-sm radar-layer-btn btn-active" data-layer="precipitation_new" onclick="toggleRadarOverlay('precipitation_new')" title="Rain: 2 hours of past radar and 10 hours of model forecast">Rain</button>
           <button class="btn btn-sm radar-layer-btn" data-layer="rain_fc" onclick="toggleRadarOverlay('rain_fc')" title="Model-forecast rain up to 48 hours ahead (replaces Rain)">Rain 48h</button>
           <button class="btn btn-sm radar-layer-btn" data-layer="wind_new" onclick="toggleRadarOverlay('wind_new')" title="Toggle wind">Wind</button>
           <button class="btn btn-sm radar-layer-btn" data-layer="temp_new" onclick="toggleRadarOverlay('temp_new')" title="Toggle temperature">Temp</button>
@@ -4060,7 +4102,7 @@ function render(sources,con,aqiData,hist){
     </div>
     <div class="radar-controls">
       <button id="radarPlayBtn" onclick="toggleRadarPlay()">▶</button>
-      <input type="range" class="radar-slider" id="radarSlider" min="-180" max="180" value="0" step="30" oninput="scrubRadarSlider(this.value)">
+      <input type="range" class="radar-slider" id="radarSlider" aria-label="Rain timeline: 2 hours back to 10 hours ahead" min="-120" max="600" value="0" step="10" oninput="scrubRadarSlider(this.value)">
       <span class="radar-time" id="radarTimeLabel">Now</span>
     </div>
     <div class="radar-map-wrap"><div id="radarMap"></div><div class="radar-time-overlay" id="radarTimeOverlay">Now</div><div class="radar-glance" id="radarGlance"></div></div>

@@ -1,6 +1,36 @@
 # PLAN.md
 
-## Active milestone: Cleaner rolling Today charts
+## Active milestone: Rolling 12-hour radar
+
+**Outcome:** Default Rain slider spans two hours before the current hour through ten hours
+ahead, with observed radar in the past and clearly labeled Open-Meteo rain forecasts ahead.
+**Out of scope:** Removing the optional Rain 48h view, changing forecast charts, or deployment.
+
+| Task | State |
+| --- | --- |
+| Wire one timestamp-based timeline, rain source transition, playback and Now/Monitor | done |
+| Test endpoints, midnight, source switching, missing data and browser layout | done |
+| Commit and push the validated task branch; no merge/deploy/tag | in_progress |
+
+**Acceptance:** Exactly 12 hours from -2h to +10h; playback reaches +10h before looping;
+no stale radar presented as future rain; unavailable imagery is explicitly labeled;
+Now/All/Monitor retain the new window; wind follows selected timestamps, while
+OWM temperature/cloud tiles are explicitly current-only.
+**Validation (repo root):** `node --test tests/` passes all 71 tests, including 9 radar
+regressions. Both inline scripts compile with Node `vm.Script`; `git diff --check` passes.
+`node tests/check-cdn-online.js` verifies all 4 CDN fingerprints. Playwright live data verified
+13 radar frames, 49 model hours, observed/model source switching, aligned -2h/+10h wind,
+and playback reaching +10h then looping to -2h with no page/console errors or failed requests.
+Repeated live grid requests hit Open-Meteo HTTP 429; the explicit unavailable state was observed.
+Remaining controls were tested with controlled precipitation/wind grid responses: Rain 48h,
+Wind 24h, Now/Monitor and fresh 1480x1000/390x844 views passed with no errors, failed requests
+or horizontal overflow. Browser-only favicon requests were fulfilled with 204.
+
+**Next action:** Push the validated task branch for review; v1.8.0 is prepared, not merged,
+deployed, or tagged. Future precipitation is a model estimate, not ten-hour observed radar.
+Pre-existing untracked `.playwright-mcp/` is not task-owned and will remain untouched.
+
+## Previous milestone: Cleaner rolling Today charts
 
 **Outcome:** Weekday beside Today; uncluttered temperature, rain and wind charts from two hours
 before the current hour through ten hours ahead (10 AM means 8 AM-8 PM).

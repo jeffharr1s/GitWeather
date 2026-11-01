@@ -12,6 +12,13 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
   no build step. Libraries from CDN: Chart.js 4.4.1, Leaflet 1.9.4 (cdnjs), satellite.js 5.0.0 (jsDelivr, SRI-pinned).
   - Data: NOAA/NWS and Open-Meteo (keyless forecast sources), Visual Crossing, OpenWeatherMap, Tomorrow.io (optional keyed sources), NOAA tides, NOAA SWPC,
     RainViewer, CelesTrak, Launch Library 2, Open-Meteo Marine, NOAA SWPC solar-wind summaries (all keyless).
+  - Default Rain timeline spans the current hour minus two hours through plus ten hours
+    (12 hours total). Past uses RainViewer observations; future uses the Open-Meteo precipitation
+    grid, clearly labeled model forecast. Ten-minute slider/play steps reach +10h before looping
+    to -2h. Missing frames/grid coverage are labeled unavailable rather than replaced with current
+    tiles. The window rolls with the local clock. Now/All/Monitor select the current-hour position.
+    Wind follows the selected time, including model history across midnight; temperature/cloud
+    tiles remain current-only and are labeled accordingly. Optional Rain 48h is unchanged.
   - "Big forces" card (next to Tides): live Santa Ana gauge (LAX−Tonopah pressure gap + gusts at the passes,
     one multi-point Open-Meteo call), ocean currents + El Niño, solar wind; each tab has a "More" write-up.
   - NOAA/NWS contributes the official U.S. hourly forecast and precipitation probability without an API key.
@@ -57,7 +64,8 @@ Not covered automatically: the 3 keyed providers (need keys) and real Telegram s
 ## Git
 
 - Remote: `origin` = <https://github.com/jeffharr1s/GitWeather> (private). Default branch `main`.
-- Work happens on feature branches (currently `feature/moon-sky-tides-alerts`). Merge to `main` only on request.
+- Work happens on feature branches. Radar timeline task: `feature/radar-12-hour-window`.
+  Merge to `main` only on request.
 - Line endings: `.gitattributes` pins LF (CRLF for `.bat`).
 
 ## Deployment
@@ -81,6 +89,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
+| 1.8.0 | Default radar Rain timeline: two hours back, ten hours ahead with labeled model forecasts |
 | 1.7.0 | Cleaner Today charts: weekday heading, short time labels and rolling 12-hour window starting two hours back |
 | 1.2.1 | Radar time label sits right beside the slider circle |
 | 1.4.2 | One "Today" section: temperature, rain and wind charts side by side with a now/peak/cools summary |
