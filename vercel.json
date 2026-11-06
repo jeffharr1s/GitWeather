@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/weather-dashboard/weather-dashboard.html" },
+    { "source": "/weather-dashboard.html", "destination": "/weather-dashboard/weather-dashboard.html" }
+  ]
+}
