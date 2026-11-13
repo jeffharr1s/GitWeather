@@ -128,7 +128,7 @@ test('failed or malformed rain grids clear stale imagery and explicitly report u
     const bounds = { pad() { return this; }, getSouth: () => 0, getNorth: () => 1, getWest: () => 0, getEast: () => 1 };
     context.radarMap = { getBounds: () => bounds };
     const times = [base / 1000, base / 1000 + 3600];
-    const data = Array.from({ length: kind === 'incomplete' ? 1 : 108 }, () => ({
+    const data = Array.from({ length: kind === 'incomplete' ? 1 : 48 }, () => ({
       hourly: { time: [...times], precipitation: [0, 1] },
     }));
     if (kind === 'missing-value') data[0].hourly.precipitation[1] = null;
