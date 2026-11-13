@@ -2741,12 +2741,12 @@ async function loadRainFcGrid(rf){
   }
   const token=++rf.token;
   try{
-    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=precipitation&forecast_days=2&timeformat=unixtime`,{signal:AbortSignal.timeout(OM_TIMEOUT_MS)});
+    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=precipitation&forecast_days=3&timeformat=unixtime`,{signal:AbortSignal.timeout(OM_TIMEOUT_MS)});
     if(!res.ok)throw new Error('HTTP '+res.status);
     let d=await res.json();if(!Array.isArray(d))d=[d];
     if(rf.stopped||token!==rf.token)return;
     const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=times.findIndex(x=>x>=t0);
-    if(start<0||d.length!==rows*cols)throw new Error('Rain forecast grid has no current coverage or is incomplete');
+    if(start<0||d.length!==rows*cols||times.length-start<RAIN_FC_HOURS+1)throw new Error('Rain forecast grid has no current coverage or is incomplete');
     const g={bounds:b,rows,cols,t0:times[start],hours:[]};
     for(let h=0;h<=RAIN_FC_HOURS&&start+h<times.length;h++){
       const values=d.map(p=>p.hourly.precipitation[start+h]);
