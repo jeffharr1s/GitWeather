@@ -10,7 +10,8 @@ ahead, with observed radar in the past and clearly labeled Open-Meteo rain forec
 | --- | --- |
 | Wire one timestamp-based timeline, rain source transition, playback and Now/Monitor | done |
 | Test endpoints, midnight, source switching, missing data and browser layout | done |
-| Commit and push the validated task branch; no merge/deploy/tag | in_progress |
+| Commit and push the validated task branch; no merge/deploy/tag | done (PRs 20, 21 merged) |
+| Release: tag v1.8.0 at `5485fa5` after 71/71 tests pass on `main` | done |
 
 **Acceptance:** Exactly 12 hours from -2h to +10h; playback reaches +10h before looping;
 no stale radar presented as future rain; unavailable imagery is explicitly labeled;
@@ -26,9 +27,11 @@ Remaining controls were tested with controlled precipitation/wind grid responses
 Wind 24h, Now/Monitor and fresh 1480x1000/390x844 views passed with no errors, failed requests
 or horizontal overflow. Browser-only favicon requests were fulfilled with 204.
 
-**Next action:** Push the validated task branch for review; v1.8.0 is prepared, not merged,
-deployed, or tagged. Future precipitation is a model estimate, not ten-hour observed radar.
-Pre-existing untracked `.playwright-mcp/` is not task-owned and will remain untouched.
+**Status (2026-11-20):** released. Merged to `main` (`5485fa5`), deployed to production by the
+Vercel Git integration on 2026-11-06, tagged `v1.8.0`. Future precipitation is a model estimate,
+not ten-hour observed radar.
+**Next action:** decide whether to add a root `.vercelignore` so production stops serving the
+repository's Markdown files (see PROJECT.md, Deployment).
 
 ## Previous milestone: Cleaner rolling Today charts
 
@@ -41,7 +44,7 @@ before the current hour through ten hours ahead (10 AM means 8 AM-8 PM).
 | Preserve timestamped Open-Meteo past hours without shifting existing forecasts | done |
 | Render compact consensus charts, short time labels, weekday and rolling window | done |
 | Test exact endpoints, midnight, missing history, hourly rollover and desktop/mobile layout | done |
-| Push validated feature branch for review; merge/deploy/tag only when requested | in_progress |
+| Push validated feature branch for review; merge/deploy/tag only when requested | done (PR 19, tag v1.7.0) |
 
 **Acceptance:** 13 hourly points spanning exactly 12 hours; no invented past values; provider
 comparison charts unchanged; tests, script syntax, whitespace and browser smoke pass.
@@ -53,7 +56,7 @@ regression was added; `node --test tests/today-charts.test.js` then passed all 8
 favicon requests were fulfilled with 204 (the local server otherwise returns an unrelated 404).
 Clock simulation verified the charts advance from 8 AM-8 PM to 9 AM-9 PM at 11 AM.
 
-**Next action:** Review the feature branch; v1.7.0 is prepared but not merged, deployed, or tagged.
+**Status:** released as v1.7.0 (PR 19, tagged).
 
 ## Previous milestone: Two-way Telegram bot
 
