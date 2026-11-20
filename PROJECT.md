@@ -50,7 +50,7 @@ built-in runner (Node 18+, no dependencies).
 
 | Check | Command |
 | --- | --- |
-| Regression tests (watcher alerts, bot commands/formatting, NOAA/Open-Meteo source wiring, CDN fingerprints present) | `node --test tests/` |
+| Regression tests (watcher alerts, bot commands/formatting, NOAA/Open-Meteo source wiring, CDN fingerprints present) | `node --test tests/*.test.js` (bash) or `node --test (Get-ChildItem tests/*.test.js).FullName` (PowerShell). Node 22 treats a bare `tests/` as a module path and fails. |
 | CDN fingerprints still match live files (needs internet) | `node tests/check-cdn-online.js` |
 | Watcher and bot syntax | `node --check weather-dashboard/watcher/weather-watcher.js` and `.../telegram-bot.js` |
 | JSON validity | `node -e "JSON.parse(require('fs').readFileSync('weather-dashboard/vercel.json','utf8'))"` (same for `watcher/config.example.json`) |
@@ -64,15 +64,21 @@ Not covered automatically: the 3 keyed providers (need keys) and real Telegram s
 ## Git
 
 - Remote: `origin` = <https://github.com/jeffharr1s/GitWeather> (private). Default branch `main`.
-- Work happens on feature branches. Radar timeline task: `feature/radar-12-hour-window`.
-  Merge to `main` only on request.
+- Work happens on feature branches, merged to `main` through a PR, and only on request.
 - Line endings: `.gitattributes` pins LF (CRLF for `.bat`).
 
 ## Deployment
 
 - Vercel project `jeff-6786s-projects/gitweather`, production URL <https://gitweather.vercel.app>.
-- **Manual deploy only.** Pushing does NOT deploy. From `weather-dashboard/`: `npx vercel deploy --prod --yes`.
-- `vercel.json` rewrites `/` to the dashboard page. `.vercelignore` keeps `watcher/`, `*.bat` and `.env*` out of the deploy.
+- **Pushing deploys (Vercel GitHub integration, verified 2026-11-20).** Every pushed branch gets a preview
+  deployment; a push or merge to `main` deploys to **production**. Deploys build from the repository root.
+- Root `vercel.json` rewrites `/` and `/weather-dashboard.html` to `/weather-dashboard/weather-dashboard.html`.
+  `weather-dashboard/vercel.json` and `weather-dashboard/.vercelignore` only apply to a manual CLI deploy run from
+  `weather-dashboard/` (`npx vercel deploy --prod --yes`).
+- Root `.vercelignore` is an allowlist: only `weather-dashboard/weather-dashboard.html` (and `vercel.json`) deploy.
+  Before it existed (until 2026-11-20), production served `/PROJECT.md`, `/PLAN.md`, `/AGENTS.md`, `/tests/...`
+  and `/weather-dashboard/watcher/*.js`. Any new public file must be re-included there.
+- After a deploy, `/PROJECT.md` and `/weather-dashboard/watcher/weather-watcher.js` should return 404.
 - After deploying, confirm the live file matches: compare `sha256sum` of the local file and of `curl https://gitweather.vercel.app/weather-dashboard.html`.
 - **Speed Insights** is enabled in the Vercel project. The page loads Vercel's `/_vercel/speed-insights/script.js`
   from a small inline script in `<head>`, only on http(s) and not on localhost, so local runs don't log a 404.

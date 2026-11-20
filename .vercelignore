@@ -1,0 +1,8 @@
+# Vercel deploys from the repository root (GitHub integration). Only the dashboard page is public.
+# Allowlist: ignore everything, then re-include the page and the root routing config.
+# Keeps project notes, tests and the watcher/bot source (which runs on the PC) off the site.
+/*
+!/vercel.json
+!/weather-dashboard
+/weather-dashboard/*
+!/weather-dashboard/weather-dashboard.html
