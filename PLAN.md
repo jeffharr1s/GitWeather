@@ -17,7 +17,7 @@ ahead, with observed radar in the past and clearly labeled Open-Meteo rain forec
 no stale radar presented as future rain; unavailable imagery is explicitly labeled;
 Now/All/Monitor retain the new window; wind follows selected timestamps, while
 OWM temperature/cloud tiles are explicitly current-only.
-**Validation (repo root):** `node --test tests/` passes all 71 tests, including 9 radar
+**Validation (repo root):** `node --test tests/*.test.js` passes all 71 tests, including 9 radar
 regressions. Both inline scripts compile with Node `vm.Script`; `git diff --check` passes.
 `node tests/check-cdn-online.js` verifies all 4 CDN fingerprints. Playwright live data verified
 13 radar frames, 49 model hours, observed/model source switching, aligned -2h/+10h wind,
@@ -77,7 +77,7 @@ Clock simulation verified the charts advance from 8 AM-8 PM to 9 AM-9 PM at 11 A
 | 8 | Fix popup window: the PowerShell wrapper showed a window (Win11 + Windows Terminal); closing it made the 5-min keep-alive relaunch it and start a duplicate bot (409s). Now `conhost --headless` launches node directly; duplicate copies exit on repeated 409 | done |
 | 9 | Escape malformed Telegram HTML in bot replies without breaking bold formatting | done |
 
-**Acceptance criteria:** `node --test tests/` passes; each command renders on live data (dry run); the task is running with 1 bot process; the user gets replies on the phone.
+**Acceptance criteria:** `node --test tests/*.test.js` passes; each command renders on live data (dry run); the task is running with 1 bot process; the user gets replies on the phone.
 
 **Next action:** user taps a button in Telegram (ACTION-ITEMS 1b).
 
