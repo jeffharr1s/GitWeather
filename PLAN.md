@@ -30,8 +30,9 @@ or horizontal overflow. Browser-only favicon requests were fulfilled with 204.
 **Status (2026-11-20):** released. Merged to `main` (`5485fa5`), deployed to production by the
 Vercel Git integration on 2026-11-06, tagged `v1.8.0`. Future precipitation is a model estimate,
 not ten-hour observed radar.
-**Next action:** decide whether to add a root `.vercelignore` so production stops serving the
-repository's Markdown files (see PROJECT.md, Deployment).
+**Follow-up (PR 23):** root `.vercelignore` allowlist so production serves only the dashboard page
+(it was also serving project notes, tests and watcher source).
+**Next action:** merge PR 23 (deploys to production), then confirm `/PROJECT.md` returns 404.
 
 ## Previous milestone: Cleaner rolling Today charts
 

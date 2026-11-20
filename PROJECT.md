@@ -75,8 +75,10 @@ Not covered automatically: the 3 keyed providers (need keys) and real Telegram s
 - Root `vercel.json` rewrites `/` and `/weather-dashboard.html` to `/weather-dashboard/weather-dashboard.html`.
   `weather-dashboard/vercel.json` and `weather-dashboard/.vercelignore` only apply to a manual CLI deploy run from
   `weather-dashboard/` (`npx vercel deploy --prod --yes`).
-- **Open issue:** root deploys have no root `.vercelignore`, so tracked root files are public: `/PROJECT.md` and
-  `/PLAN.md` returned 200 on production (2026-11-20). `/watcher/...` paths returned 404.
+- Root `.vercelignore` is an allowlist: only `weather-dashboard/weather-dashboard.html` (and `vercel.json`) deploy.
+  Before it existed (until 2026-11-20), production served `/PROJECT.md`, `/PLAN.md`, `/AGENTS.md`, `/tests/...`
+  and `/weather-dashboard/watcher/*.js`. Any new public file must be re-included there.
+- After a deploy, `/PROJECT.md` and `/weather-dashboard/watcher/weather-watcher.js` should return 404.
 - After deploying, confirm the live file matches: compare `sha256sum` of the local file and of `curl https://gitweather.vercel.app/weather-dashboard.html`.
 - **Speed Insights** is enabled in the Vercel project. The page loads Vercel's `/_vercel/speed-insights/script.js`
   from a small inline script in `<head>`, only on http(s) and not on localhost, so local runs don't log a 404.
