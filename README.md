@@ -83,14 +83,14 @@ The URL in the error tells you which file. Look up its official fingerprint (don
 1. Open `weather-dashboard/weather-dashboard.html`. The library tags are at the very top (lines 7–10).
 2. Replace the `integrity="…"` value on the broken line with the one from step 2. Don't change the version in the URL.
 3. Save, reload, and confirm the maps and charts are back with no red integrity errors in the Console.
-4. Commit, push, and redeploy the live site (from the `weather-dashboard` folder):
-   `npx vercel deploy --prod --yes`
+4. Commit and push on a branch and open a PR. Merging to `main` redeploys the live site automatically
+   (Vercel's GitHub integration; see [PROJECT.md](PROJECT.md#deployment)).
 
 ### Emergency fallback (if you just need it working right now)
 
 Delete the `integrity="…"` part (only that attribute) from the broken line, save and redeploy. Everything
 works again, just without the tamper protection for that one library. Put the correct fingerprint
-back afterwards using steps 2–3. Until you do, `node --test tests/` will fail on purpose and name
+back afterwards using steps 2–3. Until you do, `node --test tests/*.test.js` will fail on purpose and name
 the library that's missing its fingerprint.
 
 ### Or: ask Claude
