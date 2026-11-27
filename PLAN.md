@@ -30,13 +30,17 @@ or horizontal overflow. Browser-only favicon requests were fulfilled with 204.
 **Status (2026-11-20):** released. Merged to `main` (`5485fa5`), deployed to production by the
 Vercel Git integration on 2026-11-06, tagged `v1.8.0`. Future precipitation is a model estimate,
 not ten-hour observed radar.
-**Follow-up (PR 23, done):** root `.vercelignore` allowlist so production serves only the dashboard
-page. It had also been serving project notes, tests and watcher source since about 2026-11-06 (no
-secrets: `config.json` is untracked). Merged as `7ffa76e`; verified on production 2026-11-20:
-`/PROJECT.md`, `/PLAN.md`, `/AGENTS.md`, `/tests/*`, `/weather-dashboard/watcher/*` return 404; `/`
-returns 200 with v1.8.0, byte-identical to the repo file.
-**Next action:** none open on this milestone. Candidates: review the unmerged `cautious-system`
-branch (3 rain-forecast fixes: smaller Open-Meteo grid, 10 s timeout, full forecast coverage).
+**Follow-up (PR 23, done):**
+
+- Scope: root `.vercelignore` allowlist so production serves only the dashboard page.
+- Why: production had also served project notes, tests and watcher source since about 2026-11-06.
+  No secrets were exposed: `config.json` is untracked.
+- Evidence: merged as `7ffa76e`. Verified on production 2026-11-20: `/PROJECT.md`, `/PLAN.md`,
+  `/AGENTS.md`, `/tests/*` and `/weather-dashboard/watcher/*` return 404; `/` returns 200 with
+  v1.8.0, byte-identical to the repo file.
+
+**Next action:** none open on this milestone. Candidate: review PR 22 (`cautious-system`, 3
+rain-forecast fixes: smaller Open-Meteo grid, 10 s timeout, full forecast coverage).
 
 ## Previous milestone: Cleaner rolling Today charts
 

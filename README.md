@@ -88,7 +88,8 @@ The URL in the error tells you which file. Look up its official fingerprint (don
 
 ### Emergency fallback (if you just need it working right now)
 
-Delete the `integrity="…"` part (only that attribute) from the broken line, save and redeploy. Everything
+Delete the `integrity="…"` part (only that attribute) from the broken line, save, then redeploy the same
+way as [Step 3, item 4](#step-3-fix-the-page): push on a branch, open a PR and merge it to `main`. Everything
 works again, just without the tamper protection for that one library. Put the correct fingerprint
 back afterwards using steps 2–3. Until you do, `node --test tests/*.test.js` will fail on purpose and name
 the library that's missing its fingerprint.
