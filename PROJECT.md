@@ -78,7 +78,10 @@ Not covered automatically: the 3 keyed providers (need keys) and real Telegram s
 - Root `.vercelignore` is an allowlist: only `weather-dashboard/weather-dashboard.html` (and `vercel.json`) deploy.
   Before it existed (until 2026-11-20), production served `/PROJECT.md`, `/PLAN.md`, `/AGENTS.md`, `/tests/...`
   and `/weather-dashboard/watcher/*.js`. Any new public file must be re-included there.
-- After a deploy, `/PROJECT.md` and `/weather-dashboard/watcher/weather-watcher.js` should return 404.
+- After a deploy, `/PROJECT.md` and `/weather-dashboard/watcher/weather-watcher.js` should return 404
+  (verified on production 2026-11-20, deploy of `7ffa76e`).
+- Preview deployments are behind Vercel Authentication: a plain `curl` gets the login page (200). Check
+  previews through the Vercel MCP `web_fetch_vercel_url` or a signed-in browser.
 - After deploying, confirm the live file matches: compare `sha256sum` of the local file and of `curl https://gitweather.vercel.app/weather-dashboard.html`.
 - **Speed Insights** is enabled in the Vercel project. The page loads Vercel's `/_vercel/speed-insights/script.js`
   from a small inline script in `<head>`, only on http(s) and not on localhost, so local runs don't log a 404.

@@ -30,9 +30,13 @@ or horizontal overflow. Browser-only favicon requests were fulfilled with 204.
 **Status (2026-11-20):** released. Merged to `main` (`5485fa5`), deployed to production by the
 Vercel Git integration on 2026-11-06, tagged `v1.8.0`. Future precipitation is a model estimate,
 not ten-hour observed radar.
-**Follow-up (PR 23):** root `.vercelignore` allowlist so production serves only the dashboard page
-(it was also serving project notes, tests and watcher source).
-**Next action:** merge PR 23 (deploys to production), then confirm `/PROJECT.md` returns 404.
+**Follow-up (PR 23, done):** root `.vercelignore` allowlist so production serves only the dashboard
+page. It had also been serving project notes, tests and watcher source since about 2026-11-06 (no
+secrets: `config.json` is untracked). Merged as `7ffa76e`; verified on production 2026-11-20:
+`/PROJECT.md`, `/PLAN.md`, `/AGENTS.md`, `/tests/*`, `/weather-dashboard/watcher/*` return 404; `/`
+returns 200 with v1.8.0, byte-identical to the repo file.
+**Next action:** none open on this milestone. Candidates: review the unmerged `cautious-system`
+branch (3 rain-forecast fixes: smaller Open-Meteo grid, 10 s timeout, full forecast coverage).
 
 ## Previous milestone: Cleaner rolling Today charts
 
@@ -83,6 +87,9 @@ Clock simulation verified the charts advance from 8 AM-8 PM to 9 AM-9 PM at 11 A
 
 ## Completed
 
+- v1.8.0: rolling 12-hour radar timeline (PRs 20, 21), tagged at `5485fa5`; production locked down to the
+  dashboard page only with a root `.vercelignore` allowlist (PR 23, `7ffa76e`).
+- v1.7.0: rolling 12-hour Today charts (PR 19), tagged.
 - v1.4.2: single "Today" section holding temperature, rain and wind charts plus summary.
 - v1.5.0: radar layers are stackable toggles with All/None; Rain and Rain 48h are mutually exclusive; wind follows the rain timeline.
 - v1.5.1: radar Now button shows current conditions with all layers on, paused.
