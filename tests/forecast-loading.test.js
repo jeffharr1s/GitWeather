@@ -55,7 +55,7 @@ function setup({ now = NOON, keys = { vc: 'k', owm: 'k', tio: 'k' }, cooldowns =
     cachedSources: [], cachedCon: null, cachedAqi: null, forecastTime: '',
     consensus: s => ({ n: s.length }), ts: () => 'now',
     fetchAQI: async () => ({ aqi: 1 }),
-    document: { getElementById: () => ctx.alertsEl }, alertsEl: { innerHTML: '' },
+    document: { getElementById: () => ctx.alertsEl }, alertsEl: { innerHTML: '', querySelectorAll: () => [] },
   };
   const fetcher = name => () => { started.push(name); return new Promise((res, rej) => { pending[name] = { res, rej }; }); };
   Object.assign(ctx, {
@@ -298,4 +298,80 @@ test('the "updated" label ignores a Visual Crossing copy kept on purpose, but sh
   SOURCES.forEach(s => reload.save(s, 10));
   await reload.ctx.fetchForecastData(true, true);
   assert.match(reload.ctx.forecastTime, /^data from /);
+});
+
+test('a change of location mid-request: answers are saved under the old place and not shown for the new one', async () => {
+  const { ctx, pending, resolveAll } = setup({ keys: {} });
+  ctx.cachedCon = null;
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  ctx.userLat = '40.0'; ctx.userLon = '-105.0'; // the user picked another ZIP
+  pending['Open-Meteo'].res({ om: 'old place' });
+  resolveAll();
+  assert.equal(await done, false); // nothing cached yet, and the old answers are discarded
+  assert.equal(ctx.cachedCon, null);
+  const stored = JSON.parse(ctx.localStorage.getItem(ctx.srcSavedKey('Open-Meteo')));
+  assert.deepEqual([stored.lat, stored.lon], ['33.8', '-117.8']);
+  assert.equal(ctx.loadSavedSource('Open-Meteo', 30), null); // not reused at the new location
+  assert.ok(ctx.logs.some(l => /discarded the answers for the old location/.test(l)));
+});
+
+test('the in-memory Visual Crossing fallback is also limited to 12 h', async () => {
+  for (const [ageMin, expected] of [[11 * 60, true], [13 * 60, false]]) {
+    const { ctx, resolveAll } = setup({ keys: { vc: 'k' } });
+    vm.runInContext(`vcDataTs=Date.now()-${ageMin * MIN}`, ctx);
+    ctx.cachedSources = [{ source: 'Visual Crossing', mem: true }];
+    const done = ctx.fetchForecastData(false, false);
+    await settle();
+    resolveAll();
+    await done;
+    assert.equal(ctx.cachedSources.some(s => s.source === 'Visual Crossing'), expected, `age ${ageMin} min`);
+  }
+});
+
+test('warnings for a previous location are never shown for the new one', async () => {
+  const { ctx } = setup();
+  const json = { features: [{ properties: { event: 'Red Flag Warning', severity: 'Severe', status: 'Actual', messageType: 'Alert' } }] };
+  // late answer: the request started at the old place, the location changed before it returned
+  let release;
+  ctx.fetch = () => new Promise(r => { release = () => r({ ok: true, json: async () => json }); });
+  const late = ctx.loadNwsAlerts();
+  ctx.userLat = '40.0';
+  release(); await late;
+  assert.equal(ctx.alertsEl.innerHTML, '');
+  // a shown warning, then a failed check after moving: cleared, not kept
+  ctx.userLat = '33.8';
+  ctx.fetch = () => Promise.resolve({ ok: true, json: async () => json });
+  await ctx.loadNwsAlerts();
+  assert.match(ctx.alertsEl.innerHTML, /Red Flag Warning/);
+  ctx.userLat = '40.0';
+  ctx.fetch = () => Promise.resolve({ ok: false, status: 503 });
+  await ctx.loadNwsAlerts();
+  assert.equal(ctx.alertsEl.innerHTML, '');
+});
+
+test('the minute check leaves the banner alone when nothing changed (an open Details stays open)', async () => {
+  const { ctx } = setup();
+  let writes = 0, html = '';
+  ctx.alertsEl = { querySelectorAll: () => [], get innerHTML() { return html; }, set innerHTML(v) { writes++; html = v; } };
+  ctx.alertsJson = { features: [{ properties: { event: 'Wind Advisory', severity: 'Moderate', status: 'Actual', messageType: 'Alert' } }] };
+  await ctx.loadNwsAlerts();
+  assert.equal(writes, 1);
+  ctx.renderNwsAlerts(); ctx.renderNwsAlerts();
+  assert.equal(writes, 1);
+});
+
+test('start-up loaders have time limits too (space weather, launches, ISS, history, ENSO)', () => {
+  for (const url of ['noaa-planetary-k-index.json', 'xray-flares-7-day.json', 'observed-solar-cycle-indices.json', 'll.thespacedevs.com', 'celestrak.org/NORAD', 'archive-api.open-meteo.com', 'ENSO_PROXY_URL']) {
+    // every request to this URL goes through fetchWithTimeout (comments mentioning it don't count)
+    let calls = 0;
+    for (let i = html.indexOf(url); i >= 0; i = html.indexOf(url, i + 1)) {
+      const before = html.slice(Math.max(0, i - 80), i);
+      if (!/fetch\w*\(`?'?(https:\/\/[\w./-]*)?$/.test(before)) continue;
+      calls++;
+      assert.match(before, /fetchWithTimeout\(`?'?(https:\/\/[\w./-]*)?$/, url);
+    }
+    assert.ok(calls > 0, `no request found for ${url}`);
+  }
+  assert.match(html, /archive-api[^\n]*,\{\},SLOW_FETCH_TIMEOUT_MS\)/);
 });

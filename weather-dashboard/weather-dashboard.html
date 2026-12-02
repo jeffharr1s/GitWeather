@@ -720,6 +720,8 @@ async function submitZipChange(){
 }
 async function changeLocation(lat,lon,cityLabel){
   userLat=lat;userLon=lon;
+  lastForecastFetchTs=0; // the 45 s reuse gate is for the old location
+  nwsAlerts=[];nwsAlertsFor='';renderNwsAlerts(); // never show the old location's warnings
   localStorage.setItem('wk_lat',lat);localStorage.setItem('wk_lon',lon);localStorage.setItem('wk_city',cityLabel);
   localStorage.removeItem(HIST_CACHE_KEY); // historical archive is location-specific — old cache would be wrong here
   document.getElementById('locationDisplay').textContent=cityLabel;
@@ -974,9 +976,9 @@ async function fetchSpaceWeather(force){
   try{
     log('info','Space weather','Fetching NOAA SWPC Kp index, flare & solar-cycle data...');
     const[kpR,flareR,cycleR]=await Promise.all([
-      fetch('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'),
-      fetch('https://services.swpc.noaa.gov/json/goes/primary/xray-flares-7-day.json'),
-      fetch('https://services.swpc.noaa.gov/json/solar-cycle/observed-solar-cycle-indices.json')
+      fetchWithTimeout('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'),
+      fetchWithTimeout('https://services.swpc.noaa.gov/json/goes/primary/xray-flares-7-day.json'),
+      fetchWithTimeout('https://services.swpc.noaa.gov/json/solar-cycle/observed-solar-cycle-indices.json')
     ]);
     if(!kpR.ok)throw new Error('Kp HTTP '+kpR.status);
     const kpRows=await kpR.json();
@@ -1013,7 +1015,7 @@ async function fetchNextLaunch(force){
   }
   try{
     log('info','Launches','Fetching next upcoming rocket launch...');
-    const r=await fetch('https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=1&mode=normal');
+    const r=await fetchWithTimeout('https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=1&mode=normal');
     if(!r.ok)throw new Error('HTTP '+r.status);
     const data=await r.json();
     const l=data.results&&data.results[0];
@@ -1034,7 +1036,7 @@ async function loadIssTleOnce(){
   if(!tle){
     try{
       log('info','ISS','Fetching ISS orbital elements (CelesTrak)...');
-      const r=await fetch('https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE');
+      const r=await fetchWithTimeout('https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE');
       if(!r.ok)throw new Error('HTTP '+r.status);
       const lines=(await r.text()).split('\n').map(l=>l.trim()).filter(Boolean);
       const l1=lines.find(l=>l.startsWith('1 ')),l2=lines.find(l=>l.startsWith('2 '));
@@ -2164,12 +2166,12 @@ async function fetchHistorical(lat,lon,key){
   if(key)recordApiUsage('Visual Crossing',24); // 2 short date-range calls; light next to the ~360 of the main forecast fetch
   recordApiUsage('Open-Meteo',omCost(1,4,3652)); // 10 years of daily data bills as ~261 calls; cached 12h
   const[vcLast,vcThis,archive]=await Promise.all([
-    key?fetch(`https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${yr-1}-${m}-01/${yr-1}-${m}-28?unitGroup=us&key=${key}&contentType=json&include=days`).then(r=>r.ok?r.json():null).catch(()=>null):null,
-    key?fetch(`https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${yr}-${m}-01/${yr}-${m}-${d}?unitGroup=us&key=${key}&contentType=json&include=days`).then(r=>r.ok?r.json():null).catch(()=>null):null,
+    key?fetchWithTimeout(`https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${yr-1}-${m}-01/${yr-1}-${m}-28?unitGroup=us&key=${key}&contentType=json&include=days`).then(r=>r.ok?r.json():null).catch(()=>null):null,
+    key?fetchWithTimeout(`https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${yr}-${m}-01/${yr}-${m}-${d}?unitGroup=us&key=${key}&contentType=json&include=days`).then(r=>r.ok?r.json():null).catch(()=>null):null,
     // precipitation_unit=inch matters here — Open-Meteo defaults precipitation to millimeters, and
     // without it every rain figure derived from this archive (Historical comparison's monthly totals,
     // this function's own callers) was ~25x too high while displaying an unlabeled `"` suffix.
-    fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${yr-10}-01-01&end_date=${yr-1}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto`).then(r=>r.ok?r.json():null).catch(()=>null)
+    fetchWithTimeout(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${yr-10}-01-01&end_date=${yr-1}-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto`,{},SLOW_FETCH_TIMEOUT_MS).then(r=>r.ok?r.json():null).catch(()=>null)
   ]);
   log('ok','Historical',`VC last year: ${vcLast?vcLast.days.length+' days':'N/A'}, Archive: ${archive?'loaded':'N/A'}`);
   return{lastYear:vcLast,thisYear:vcThis,archive};
@@ -2218,7 +2220,7 @@ async function fetchEnsoData(force){
   if(cached){cachedEnso={rows:cached.rows,time:new Date(cached.ts).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+' (cached)'};log('info','ENSO',`Using cached ONI data from ${cachedEnso.time} — NOAA updates this monthly, so a week-old read is still current.`);return}
   try{
     log('info','ENSO','Fetching NOAA ONI (El Niño/La Niña index)...');
-    const r=await fetch(ENSO_PROXY_URL);if(!r.ok)throw new Error('HTTP '+r.status);
+    const r=await fetchWithTimeout(ENSO_PROXY_URL);if(!r.ok)throw new Error('HTTP '+r.status);
     const rows=parseOniText(await r.text());
     if(!rows.length)throw new Error('No rows parsed from ONI feed');
     saveEnsoCache(rows);
@@ -3180,7 +3182,8 @@ function renderHist(hist){
 // --- FORECAST LOADING: parallel fetches, saved copies, NWS warnings (tests/forecast-loading.test.js slices this) ---
 // Every request gets a time limit, so one slow provider can't hold up the page.
 const FETCH_TIMEOUT_MS=10000;
-function fetchWithTimeout(url,opts={}){return fetch(url,{...opts,signal:AbortSignal.timeout(FETCH_TIMEOUT_MS)})}
+function fetchWithTimeout(url,opts={},ms=FETCH_TIMEOUT_MS){return fetch(url,{...opts,signal:AbortSignal.timeout(ms)})}
+const SLOW_FETCH_TIMEOUT_MS=30000; // the 10-year archive is one large answer
 // Each source's last raw answer is saved in the browser so a reload can reuse it instead of spending
 // quota again. Raw (not normalized) because the normalizers line hours up with "now" when they run.
 // Minutes a saved copy is reused: Visual Crossing costs ~360 of its 1,000 daily units per call.
@@ -3212,21 +3215,22 @@ function loadSavedSource(source,maxMin,now=Date.now()){
     return c;
   }catch(e){return null}
 }
-function saveSource(source,data,now=Date.now()){
-  try{localStorage.setItem(srcSavedKey(source),JSON.stringify({ts:now,lat:userLat,lon:userLon,data}))}
+function saveSource(source,data,now=Date.now(),lat=userLat,lon=userLon){
+  try{localStorage.setItem(srcSavedKey(source),JSON.stringify({ts:now,lat,lon,data}))}
   catch(e){log('info',source,'Could not save a copy for reloads (browser storage full); it will be fetched next time.')}
 }
 // NWS's gridpoint answer is large; the dashboard only reads its rain amounts.
 function trimNwsRaw(raw){const q=raw?.grid?.properties?.quantitativePrecipitation;return{hourly:raw?.hourly,grid:q?{properties:{quantitativePrecipitation:q}}:null}}
 // One source: a fresh saved copy if allowed, else a live request (fetchRaw returns null to skip).
 async function loadSource(source,{useSaved,fetchRaw,norm,onFail,trim=x=>x}){
+  const lat=userLat,lon=userLon; // the location this request is for, even if it changes meanwhile
   if(useSaved){
     const saved=loadSavedSource(source,SRC_SAVED_MIN[source]);
     if(saved)try{const s=norm(alignSaved(source,saved.data));log('info',source,`Using the copy saved ${Math.round((Date.now()-saved.ts)/60000)} min ago; no request sent.`);return{s,ts:saved.ts}}catch(e){}
   }
   try{
     const raw=await fetchRaw();if(raw==null)return null;
-    const s=norm(raw);saveSource(source,trim(raw));log('ok',source,'OK');
+    const s=norm(raw);saveSource(source,trim(raw),Date.now(),lat,lon);log('ok',source,'OK');
     return{s,ts:Date.now(),live:true};
   }catch(e){onFail(e);return null}
 }
@@ -3234,7 +3238,7 @@ function timeLabel(t){return new Date(t).toLocaleTimeString('en-US',{hour:'numer
 
 // Official NWS watches, warnings and advisories for this point (free, no key).
 const NWS_SEVERITY_RANK={Extreme:0,Severe:1,Moderate:2,Minor:3};
-let nwsAlerts=[];
+let nwsAlerts=[],nwsAlertsFor='',nwsHtmlShown='';
 function nwsAlertLive(p,now=Date.now()){const end=Date.parse(p.ends||p.expires||'');return !Number.isFinite(end)||end>now}
 function pickNwsAlerts(json,now=Date.now()){
   const seen=new Set();
@@ -3251,21 +3255,36 @@ function nwsAlertsHtml(alerts,lat,lon){
   return alerts.slice(0,3).map(a=>{
     const end=when(a.ends||a.expires),sev=(NWS_SEVERITY_RANK[a.severity]??4)<=1?'severe':'advisory';
     const body=[a.description,a.instruction].filter(Boolean).map(t=>`<p>${esc(t)}</p>`).join('');
-    return `<div class="alert-banner nws ${sev} active" role="alert"><div style="font-size:28px">📢</div><div style="min-width:0">`+
+    return `<div class="alert-banner nws ${sev} active" role="alert" data-event="${esc(a.event)}"><div style="font-size:28px">📢</div><div style="min-width:0">`+
       `<div class="alert-title">NWS: ${esc(a.event)}${end?' until '+esc(end):''}</div>`+
       `<div class="alert-detail">${esc(a.headline||a.areaDesc||'')}</div>`+
       (body?`<details class="nws-more"><summary>Details</summary>${body}</details>`:'')+
       `<div class="alert-detail"><a href="${link}" target="_blank" rel="noopener">Full details at weather.gov</a></div></div></div>`;
   }).join('')+(alerts.length>3?`<div class="alert-detail" style="margin:-6px 0 14px">+${alerts.length-3} more at <a href="${link}" target="_blank" rel="noopener">weather.gov</a></div>`:'');
 }
-function renderNwsAlerts(){const el=document.getElementById('nwsAlerts');if(el)el.innerHTML=nwsAlertsHtml(nwsAlerts.filter(a=>nwsAlertLive(a)),userLat,userLon)}
+function renderNwsAlerts(){
+  const el=document.getElementById('nwsAlerts');if(!el)return;
+  const html=nwsAlertsHtml(nwsAlerts.filter(a=>nwsAlertLive(a)),userLat,userLon);
+  if(html===nwsHtmlShown)return; // the minute check must not close a Details the user opened
+  const open=new Set([...el.querySelectorAll('.alert-banner.nws')].filter(b=>b.querySelector('details[open]')).map(b=>b.dataset.event));
+  el.innerHTML=html;nwsHtmlShown=html;
+  el.querySelectorAll('.alert-banner.nws').forEach(b=>{const d=b.querySelector('details');if(d&&open.has(b.dataset.event))d.open=true});
+}
 async function loadNwsAlerts(){
+  const at=`${userLat},${userLon}`;
   try{
-    const r=await fetchWithTimeout(`https://api.weather.gov/alerts/active?point=${userLat},${userLon}`,{headers:{Accept:'application/geo+json'}});
+    const r=await fetchWithTimeout(`https://api.weather.gov/alerts/active?point=${at}`,{headers:{Accept:'application/geo+json'}});
     if(!r.ok)throw new Error(`HTTP ${r.status}`);
-    nwsAlerts=pickNwsAlerts(await r.json());
+    const picked=pickNwsAlerts(await r.json());
+    if(at!==`${userLat},${userLon}`)return; // location changed meanwhile; its own check will render
+    nwsAlerts=picked;nwsAlertsFor=at;
     log('ok','NWS alerts',nwsAlerts.length?`${nwsAlerts.length} active: ${nwsAlerts.map(a=>a.event).join(', ')}`:'None active');
-  }catch(e){log('info','NWS alerts',`Could not check for warnings (${e.message}); keeping the last result.`)}
+  }catch(e){
+    if(at!==`${userLat},${userLon}`)return;
+    // Keep the last result only if it was for this location; never show another place's warnings.
+    if(nwsAlertsFor!==at){nwsAlerts=[];nwsAlertsFor=at}
+    log('info','NWS alerts',`Could not check for warnings (${e.message}); ${nwsAlerts.length?'keeping the last result':'none shown'}.`);
+  }
   renderNwsAlerts();
 }
 
@@ -3274,7 +3293,7 @@ async function loadNwsAlerts(){
 // Temp within a few seconds used to mean 3 full refetches from every provider for data that hadn't
 // changed at all, burning through daily quota (Visual Crossing's especially) for nothing. This gate
 // makes repeat calls within FORECAST_MIN_INTERVAL_MS reuse the already-cached consensus instead.
-let lastForecastFetchTs=0;
+let lastForecastFetchTs=0,vcDataTs=0;
 const FORECAST_MIN_INTERVAL_MS=45000;
 // includeVC=false (auto-refresh) never spends Visual Crossing's ~2-calls/day cap. useSaved=true (page
 // load) reuses saved copies of every source; Visual Crossing's copy is reused on every refresh.
@@ -3286,7 +3305,7 @@ async function fetchForecastData(includeVC=true,useSaved=false){
     return true;
   }
   log('info','Dashboard','Fetching forecast data from available sources...');
-  const keys=getKeys();
+  const keys=getKeys(),at=`${userLat},${userLon}`;
   // Failures only go to the Debug log (no red banner): one provider's 429/cooldown shouldn't interrupt the page.
   const keyed=(source,costKey,fetcher)=>async()=>{
     if(isOnCooldown(source))return null;
@@ -3310,6 +3329,7 @@ async function fetchForecastData(includeVC=true,useSaved=false){
   ];
   const aqiJob=keys.owm&&!isOnCooldown('OpenWeatherMap')?fetchAQI(userLat,userLon,keys.owm).catch(()=>null):null;
   const [results,aqi]=await Promise.all([Promise.all(jobs),aqiJob,loadNwsAlerts()]);
+  if(at!==`${userLat},${userLon}`){log('info','Dashboard','Location changed while loading; discarded the answers for the old location.');return !!cachedCon}
   const got=results.filter(Boolean);
   // Live successes clear an earlier cooldown (Open-Meteo's shared pause is left to its own timer).
   got.forEach(r=>{if(r.live&&r.s.source!=='Open-Meteo')delete apiCooldown[r.s.source]});
@@ -3318,13 +3338,14 @@ async function fetchForecastData(includeVC=true,useSaved=false){
   if(keys.vc&&!got.some(r=>r.s.source==='Visual Crossing')){
     const saved=loadSavedSource('Visual Crossing',VC_FALLBACK_MIN);
     let vc=null;if(saved)try{vc={s:normVC(alignSaved('Visual Crossing',saved.data)),ts:saved.ts}}catch(e){}
-    if(!vc){const prev=cachedSources.find(s=>s.source==='Visual Crossing');if(prev)vc={s:prev,ts:lastForecastFetchTs||Date.now()}}
+    if(!vc&&Date.now()-vcDataTs<=VC_FALLBACK_MIN*60000){const prev=cachedSources.find(s=>s.source==='Visual Crossing');if(prev)vc={s:prev,ts:vcDataTs}}
     if(vc){got.push(vc);log('info','Visual Crossing',`Using its copy from ${timeLabel(vc.ts)}.`)}
   }
   if(!got.length){log('err','Dashboard','No sources returned data. All APIs may be on cooldown.');return false}
   // The "updated" label follows the other sources: Visual Crossing's copy is kept up to 3 h by design
   // (its own age is in the Debug log), and would otherwise make a fresh load look stale.
   const timed=got.filter(r=>r.s.source!=='Visual Crossing');
+  const vcGot=got.find(r=>r.s.source==='Visual Crossing');vcDataTs=vcGot?vcGot.ts:0;
   const sources=got.map(r=>r.s),oldest=Math.min(...(timed.length?timed:got).map(r=>r.ts));
   cachedSources=sources;cachedCon=consensus(sources);cachedAqi=aqi;
   forecastTime=Date.now()-oldest>60000?`data from ${timeLabel(oldest)}`:ts();

@@ -5,7 +5,8 @@
 **Outcome:** The forecast loads faster and spends less quota, and official NWS warnings show at the top.
 1. All five forecast sources are requested at the same time, each with a 10 s limit, and the other
    start-up loads (history, ENSO, space weather, launches, ISS) run alongside instead of one by one.
-2. Each source's last raw answer is saved in the browser (per location, same day only). A page load
+2. Each source's last raw answer is saved in the browser (per location; same day only, except Visual
+   Crossing, whose past days are dropped when reused). A page load
    reuses copies under 30 min old (Visual Crossing: 3 h, also on manual Refresh); a Visual Crossing
    copy up to 12 h old fills in when it can't be fetched.
 3. Active NWS warnings/advisories for the location (`api.weather.gov/alerts/active?point=`) show as
@@ -35,7 +36,12 @@ Advisory, from elsewhere) rendered as red and amber banners with end time, detai
 keep the first hour as-is, so a copy crossing an hour boundary was one hour behind); the Visual
 Crossing fallback works across midnight by dropping past days; expired warnings are removed every
 minute; the "updated" label ignores the Visual Crossing copy kept on purpose. `node --test tests/*.test.js`
-111/111; each fix fails a test when reverted.
+111/111; each fix fails a test when reverted. Second round (CodeRabbit): answers are saved under the
+location they were requested for and discarded if the location changed meanwhile; changing location
+clears the old warnings and the 45 s reuse gate; the in-memory Visual Crossing fallback is limited to
+12 h; the minute check no longer closes an open Details; space weather, launches, ISS, history (30 s)
+and ENSO requests have time limits. 116/116; each of the 6 fixes fails a test when reverted; a local
+browser load shows every section and no console errors.
 **Next action:** PR review, then merge on the user's approval, production check, tag v1.10.0.
 
 ## Previous milestone: v1.9.0 Open-Meteo load control
