@@ -4,6 +4,9 @@ Deferred ideas, labeled per the MVP rule. Not scheduled until moved into PLAN.md
 
 ## Later
 
+- **Fix or drop OpenWeatherMap**: PR 22 reported HTTP 401 (key not active/invalid). Needs a valid key from the user, or remove it from the consensus and the temp/cloud radar layers. Small.
+- **Cache Open-Meteo on Vercel**: a serverless function with edge caching so all devices share one copy. Only if v1.9.0's load control isn't enough. Medium.
+- **Snap radar grids to a coarse lattice**: small pans would then reuse the cached grid. Small; only if usage is still high.
 - **Telegram morning briefing**: one daily summary message from the watcher (high/low, rain, wind, UV peak, tides). Small; reuses the existing watcher.
 - **Vercel Root Directory = `weather-dashboard`** (auto-deploy on push is already on; `main` is production): would make `weather-dashboard/vercel.json` and `.vercelignore` the only deploy config and let the root `vercel.json`/`.vercelignore` go. Small; needs a Vercel project-settings change plus a production check.
 - **Launch webcast links**: Launch Library 2 `mode=detailed` gives `vidURLs` (YouTube). Show "Watch live" on the launch line.

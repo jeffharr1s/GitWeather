@@ -7,6 +7,9 @@ Details on how it's built, the check commands and deployment are in [PROJECT.md]
 - API keys: enter them in the page's **Settings**. They're saved in that browser only.
 - Forecast sources: Open-Meteo and NOAA/NWS work without keys; Visual Crossing, OpenWeatherMap, and Tomorrow.io remain optional keyed sources.
 - Rain chart: probability lines overlay blue bars for expected inches per hour; at the base scale, 0.1 in lines up with 10%.
+- A yellow line under the top banner (e.g. "Open-Meteo limit reached, retrying at 2:05 PM") means a free
+  source is paused. The rest of the page keeps working; it clears by itself. Settings → Today's API usage
+  shows how much of each source's daily allowance is used.
 - Telegram bot (@GitweatherBot): tap the buttons or send `/help`. It also messages you automatically about
   rain, wind, Santa Ana and heat. It runs on the PC, so the PC must be on. If it stops answering, see below.
 

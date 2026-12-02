@@ -6,6 +6,7 @@ const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'weather-dashboard', 'weather-dashboard.html'), 'utf8');
 const timeline = html.slice(html.indexOf('const RADAR_PAST_MINUTES='), html.indexOf('async function loadRainFcGrid('));
+const omBlock = html.slice(html.indexOf('// --- OPEN-METEO LOAD CONTROL ---'), html.indexOf('// --- end Open-Meteo load control ---'));
 const now = new Date(2026, 9, 31, 10, 23).getTime();
 const hour = 3600000;
 
@@ -23,8 +24,14 @@ function setup() {
     setRainviewerFrameIndex(i) { context.frame = i; layers[0].setOpacity(0.75); },
     setRainFcTime(t) { context.forecastHour = t; },
     setWindTime(t) { context.windHour = t; },
+    AbortSignal,
+    isOnCooldown: () => Boolean(context.paused),
+    recordApiUsage(source, cost) { context.usage = (context.usage || 0) + cost; },
+    setCooldown(source, status, minutes) { context.cooldown = { status, minutes }; },
+    cooldownReason: () => context.reason || '',
   };
   vm.createContext(context);
+  vm.runInContext(omBlock, context);
   vm.runInContext(html.slice(html.indexOf('function setRadarTimeLabel('), html.indexOf('function getOrCreateFrameLayer(')), context);
   vm.runInContext(timeline, context);
   return { context, nodes, layers, base };
