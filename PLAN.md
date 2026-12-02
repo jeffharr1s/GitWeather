@@ -15,7 +15,7 @@ shows real Open-Meteo usage. Supersedes PR 22 (its three commits are included).
 | One shared Open-Meteo pause on 429/timeout (2 min for the per-minute limit, else 60/5 min) | done |
 | Plain-language reasons: notice under the banner, radar label, Big forces | done |
 | Meter Open-Meteo per point against 10,000/day in Settings | done |
-| PR, review, merge on request, production check, tag v1.9.0 | in_progress |
+| PR, review, merge on request, production check, tag v1.9.0 | done |
 
 **Acceptance:** an open tab refreshes each 48-point grid every 30 min: ≈ 2,300 calls/day with rain
 only, ≈ 7,100/day worst case in Monitor mode left on 24 h (all layers, its 10-minute Refresh all, archive),
@@ -30,7 +30,13 @@ Refresh all → 0 grids; simulated 429 → 0 requests, notice, radar label and B
 static tests only. Re-checked after review fixes (2026-12-02): 5 pans → 1 grid, wind on → 1,
 frame refresh → 0, and a simulated short pause cleared its notice and reloaded the blanked rain grid on
 its own; no console errors.
-**Next action:** review and merge the PR (user), then check the production deploy and tag v1.9.0.
+**Released (2026-12-02):** PR 29 merged as `1f1e065` (93/93 tests on its head `b6956de` before
+merging); Vercel production deploy of `1f1e065`: `success` at 2026-12-02T08:01:38Z. Live page shows
+`APP_VERSION='1.9.0'`, SHA-256 identical to `main`'s file; `/HANDOFF.md`, `/PROJECT.md`, `/PLAN.md`,
+`/AGENTS.md`, `/README.md`, `/tests/*` and `/weather-dashboard/watcher/*` return 404. In Chrome the live
+page loaded with no console errors, no paused sources, no "unavailable" text and all 5 sources.
+Annotated tag `v1.9.0` pushed at `1f1e065`. PR 22 closed as superseded.
+**Next action:** none for this milestone. Optional follow-ups are in BACKLOG.md.
 
 ## Previous milestone: Rolling 12-hour radar
 
