@@ -29,6 +29,12 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     through ten hours ahead (13 hourly points across 12 hours), updated every minute without API calls.
     Past hours use timestamped Open-Meteo model data (`past_days=1` covers midnight), not observations.
     Unavailable values remain gaps; full provider-comparison charts and alert windows are unchanged.
+  - Open-Meteo load control (v1.9.0): free cap is 10,000 calls/day, 5,000/hour, 600/minute per IP, and
+    each map point in a multi-point request counts as a call. Radar rain/wind grids are 48 points each,
+    reload 800 ms after the map stops moving, refresh every 30 minutes (reused in between), and pause
+    while the tab is hidden.
+    Any 429 or timeout pauses every Open-Meteo request (2 min for the per-minute limit), and the page
+    shows the reason and retry time. Settings → Today's API usage meters Open-Meteo per point.
   - API keys and Telegram credentials are entered in the page's Settings and stored in that browser's
     localStorage only. They are never in the repo or the deployed files.
   - Quota note: Visual Crossing ≈ 2 refreshes/day on the free plan (~360 records per call, 1000/day).
@@ -50,7 +56,7 @@ built-in runner (Node 18+, no dependencies).
 
 | Check | Command |
 | --- | --- |
-| Regression tests (watcher alerts, bot commands/formatting, NOAA/Open-Meteo source wiring, CDN fingerprints present) | `node --test tests/*.test.js` (bash) or `node --test (Get-ChildItem tests/*.test.js).FullName` (PowerShell). Node 22 treats a bare `tests/` as a module path and fails. |
+| Regression tests (watcher alerts, bot commands/formatting, NOAA/Open-Meteo source wiring, Open-Meteo load control, CDN fingerprints present) | `node --test tests/*.test.js` (bash) or `node --test (Get-ChildItem tests/*.test.js).FullName` (PowerShell). Node 22 treats a bare `tests/` as a module path and fails. |
 | CDN fingerprints still match live files (needs internet) | `node tests/check-cdn-online.js` |
 | Watcher and bot syntax | `node --check weather-dashboard/watcher/weather-watcher.js` and `.../telegram-bot.js` |
 | JSON validity | `node -e "JSON.parse(require('fs').readFileSync('weather-dashboard/vercel.json','utf8'))"` (same for `watcher/config.example.json`) |
@@ -98,6 +104,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
+| 1.9.0 | Open-Meteo load control: debounced and cached radar grids (48 points), no hidden-tab refreshes, shared pause with on-page reasons, per-point usage meter |
 | 1.8.0 | Default radar Rain timeline: two hours back, ten hours ahead with labeled model forecasts |
 | 1.7.0 | Cleaner Today charts: weekday heading, short time labels and rolling 12-hour window starting two hours back |
 | 1.2.1 | Radar time label sits right beside the slider circle |

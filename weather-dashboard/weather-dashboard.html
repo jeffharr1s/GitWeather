@@ -179,6 +179,7 @@ body.radar-full-open{overflow:hidden}
 .notif-status{font-size:12px;padding:8px 12px;border-radius:8px;margin-top:12px}
 .notif-on{background:rgba(105,219,124,0.15);color:#69db7c}
 .notif-off{background:rgba(255,169,77,0.15);color:#ffa94d}
+.source-notice{background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.3);color:#fcd34d;padding:10px 14px;border-radius:10px;margin-bottom:12px;font-size:13px;line-height:1.5}
 .error-msg{background:rgba(255,107,107,0.2);border:1px solid rgba(255,107,107,0.3);color:#ff6b6b;padding:12px 16px;border-radius:10px;margin-bottom:12px;font-size:13px}
 .loading{text-align:center;padding:80px;font-size:16px;opacity:0.6;font-weight:300}
 .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -271,7 +272,7 @@ body.radar-full-open{overflow:hidden}
 <div class="alert-banner rain" id="rainAlert" onclick="openPrecipDetail()" style="cursor:pointer"><div style="font-size:28px">🌧️</div><div><div class="alert-title" id="rainAlertTitle"></div><div class="alert-detail" id="rainAlertDetail"></div></div><div class="rain-mini"><div class="rain-mini-top"><span id="rainMiniPeak"></span><span id="rainMiniEta"></span></div><canvas id="rainMiniCanvas"></canvas><div class="rain-mini-labels" id="rainMiniLabels"></div></div></div>
 <div class="alert-banner santa-ana" id="santaAnaAlert"><div style="font-size:28px">🔥💨</div><div><div class="alert-title" id="santaAnaAlertTitle"></div><div class="alert-detail" id="santaAnaAlertDetail"></div></div></div>
 <div class="alert-banner wind" id="windAlert"><div style="font-size:28px">💨</div><div><div class="alert-title" id="windAlertTitle"></div><div class="alert-detail" id="windAlertDetail"></div></div></div>
-<div id="errorContainer"></div>
+<div id="errorContainer"></div><div id="sourceNotice" role="status"></div>
 <div id="mainContent" class="loading">Fetching weather data from 5 sources...</div>
 </div>
 <div class="day-modal-backdrop" id="dayModalBackdrop" onclick="closeModal(event)">
@@ -306,7 +307,7 @@ const API_LIMITS={
   'Visual Crossing':{daily:1000,cooldownMin:30,note:'1,000 "record cost" units/day (NOT flat calls) — our 15-day hourly request costs ~360 records per call, so only ~2 refreshes/day total are safe. 401=bad key, 429=over cost limit.'},
   'OpenWeatherMap':{daily:1000,cooldownMin:15,note:'1,000 calls/day free tier (60/min). New keys take up to 2hrs to activate. 401=key not active yet.'},
   'Tomorrow.io':{daily:500,cooldownMin:30,note:'500 calls/day free tier (25/hr). 429=rate limited.'},
-  'Open-Meteo':{daily:999999,cooldownMin:5,note:'Free, no key needed. Rarely fails.'}
+  'Open-Meteo':{daily:10000,cooldownMin:5,note:'Free, no key needed: 10,000 calls/day, 5,000/hour, 600/minute. Each map point in a radar grid counts as one call.'}
 };
 // --- API USAGE TRACKER — real counts of calls actually sent today, per provider, vs its free-tier cap.
 // Persisted so it survives refresh/restarts; resets automatically when the local calendar date rolls over.
@@ -319,7 +320,7 @@ const PROVIDER_FEEDS={
   'Visual Crossing':['Forecast consensus (current, precip, wind, temp, outlook, extended 15-day)','Historical comparison (this month vs last year)','Monthly rainfall & temperature year-over-year charts'],
   'OpenWeatherMap':['Forecast consensus (5-day/3-hour, folded into the same charts)','Air quality & UV card','Radar map — Wind/Temp/Clouds tile layers (Rain uses RainViewer instead)'],
   'Tomorrow.io':['Forecast consensus only (current, precip, wind, temp, outlook, extended)'],
-  'Open-Meteo':['Forecast consensus (16-day, no key needed)','10-year historical archive (separate free endpoint, no cap)']
+  'Open-Meteo':['Forecast consensus (16-day, no key needed; ~3 calls per refresh)','Radar rain-forecast and wind grids (48 map points = 48 calls each, refreshed every 30 min)','Big forces pressure and ocean data (~11 calls, cached 20 min)','10-year historical archive (~261 calls, cached 12h)']
 };
 function todayKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function loadUsage(){
@@ -386,14 +387,19 @@ function renderApiUsagePanel(){
       `<div class="usage-detail"><ul class="usage-feeds">${feeds}</ul>${why?`<div class="usage-why">${why}</div>`:''}</div>`;
   }).join('')+`<div class="section-sub" style="margin-top:2px">Resets at midnight, your local time.</div>`;
 }
-function setCooldown(source,httpStatus){
+function setCooldown(source,httpStatus,overrideMin){
   const info=API_LIMITS[source]||{cooldownMin:15};
   let waitMin=info.cooldownMin;
   // Longer cooldowns for auth failures
   if(httpStatus===401)waitMin=120; // key not active, wait 2hr
   if(httpStatus===429)waitMin=60;  // rate limited, wait 1hr
+  if(overrideMin)waitMin=overrideMin;
   const until=Date.now()+waitMin*60000;
+  // Parallel requests can fail differently (e.g. a daily-limit 429 and a timeout): never shorten a longer pause.
+  if(apiCooldown[source]&&apiCooldown[source].until>until)return;
   apiCooldown[source]={until,httpStatus,waitMin};
+  renderSourceNotice();
+  if(source==='Open-Meteo'&&typeof omResume==='function'){clearTimeout(omResumeTimer);omResumeTimer=setTimeout(omResume,until-Date.now()+1000)}
   const etaStr=new Date(until).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
   log('err',source,`COOLDOWN: Skipping for ${waitMin} min (until ~${etaStr})`,
     `HTTP ${httpStatus}. ${info.note} Failed calls DO count against your daily quota — won't retry until cooldown expires.`);
@@ -401,11 +407,23 @@ function setCooldown(source,httpStatus){
 function isOnCooldown(source){
   const cd=apiCooldown[source];
   if(!cd)return false;
-  if(Date.now()>=cd.until){delete apiCooldown[source];log('info',source,'Cooldown expired — will retry on next refresh');return false}
+  if(Date.now()>=cd.until){delete apiCooldown[source];renderSourceNotice();log('info',source,'Cooldown expired — will retry on next refresh');return false}
   const minsLeft=Math.ceil((cd.until-Date.now())/60000);
   const etaStr=new Date(cd.until).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
   log('info',source,`Still on cooldown (${minsLeft} min left, available ~${etaStr})`,`Last error: HTTP ${cd.httpStatus}. Skipping to protect your quota.`);
   return true;
+}
+// Plain-language reason a source is paused, for the cards that would otherwise just go blank.
+// Reads apiCooldown directly (not isOnCooldown) so rendering never logs or clears anything.
+function cooldownReason(source){
+  const cd=apiCooldown[source];if(!cd||Date.now()>=cd.until)return'';
+  const why=cd.httpStatus===429?'limit reached':cd.httpStatus===401?'API key rejected':cd.httpStatus?`error ${cd.httpStatus}`:'didn\'t respond';
+  return`${source} ${why}, retrying at ${new Date(cd.until).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}`;
+}
+function renderSourceNotice(){
+  const el=document.getElementById('sourceNotice');if(!el)return;
+  const lines=Object.keys(apiCooldown).map(cooldownReason).filter(Boolean);
+  el.innerHTML=lines.length?`<div class="source-notice">${lines.map(l=>`<div>⚠ ${l}.</div>`).join('')}<div style="opacity:0.75">Forecasts use the sources still answering; anything only that source provides shows as unavailable.</div></div>`:'';
 }
 function extractHttpStatus(errMsg){
   const m=(errMsg||'').match(/HTTP (\d{3})/);return m?parseInt(m[1]):0;
@@ -418,7 +436,9 @@ function log(level,source,msg,detail){
   const el=document.getElementById('debugLog');
   if(el){
     const cls=level==='ok'?'log-ok':level==='err'?'log-err':'log-info';
-    el.innerHTML+=`<div class="log-entry ${cls}">[${ts}] <strong>${source}</strong>: ${msg}${detail?' — '+detail:''}</div>`;
+    // Messages and details can carry provider error text (e.g. Open-Meteo's "reason"), so escape them.
+    const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    el.innerHTML+=`<div class="log-entry ${cls}">[${ts}] <strong>${esc(source)}</strong>: ${esc(msg)}${detail?' — '+esc(detail):''}</div>`;
     el.scrollTop=el.scrollHeight;
   }
   if(level==='err'){
@@ -1940,6 +1960,7 @@ function scheduleNextAutoRefresh(){
 }
 async function autoRefreshTick(){
   if(!autoRefreshEnabled)return;
+  if(document.hidden){scheduleNextAutoRefresh();return} // nobody is looking; check again next cycle
   log('info','Dashboard','Auto-refresh (OWM/Tomorrow.io/Open-Meteo)');
   const ok=await fetchForecastData(false);
   // One combined render for the whole tick, same as a manual "Refresh all" — never three separate
@@ -2058,11 +2079,60 @@ async function fetchTIO(lat,lon,key){
   log('ok','Tomorrow.io',`Hourly: ${(tl.hourly||[]).length}, Daily: ${(tl.daily||[]).length}`);
   return data;
 }
+// --- OPEN-METEO LOAD CONTROL ---
+// Open-Meteo's free tier allows 10,000 calls/day, 5,000/hour and 600/minute per IP address, and it bills
+// every map point in a multi-point request as one call (more for >10 variables or >14 days of data).
+// The radar grids are the big spenders, so their responses are reused for OM_GRID_TTL_MS: layer
+// toggles, radar-frame refreshes and "Refresh all" redraw from the cache instead of re-downloading.
+// Model forecasts only change about hourly, so the grids refresh every 30 minutes (two 48-point
+// grids around the clock stay under ~4,700 calls/day). The TTL sits just under that so a timer
+// tick still gets fresh data, while the 10-minute radar-frame refresh redraws from the cache.
+const OM_TIMEOUT_MS=10000,OM_GRID_REFRESH_MS=30*60000,OM_GRID_TTL_MS=OM_GRID_REFRESH_MS-60000,omGridCache=new Map();
+function omCost(points,vars,days){return Math.ceil(points*Math.max(1,vars/10)*Math.max(1,days/14))}
+// Every Open-Meteo request shares one quota, so a 429 or timeout on any of them pauses all of them.
+// A per-minute 429 only needs a short pause; hourly/daily ones get the long cooldown.
+async function omFailed(res){
+  let reason='';try{reason=(await res.json()).reason||''}catch(e){}
+  setCooldown('Open-Meteo',res.status,res.status===429&&/minute/i.test(reason)?2:undefined);
+  throw new Error(`HTTP ${res.status}${reason?' — '+reason:''}`);
+}
+// Grid requests use forecast_days counted from UTC midnight, so a response cached just before midnight
+// is a day short just after it. Keying the cache by UTC date forces a refetch across that boundary.
+async function fetchOmGrid(url,cost){
+  const now=Date.now(),key=new Date(now).toISOString().slice(0,10)+' '+url,hit=omGridCache.get(key);
+  if(hit&&now-hit.ts<OM_GRID_TTL_MS)return hit.data;
+  if(isOnCooldown('Open-Meteo'))throw new Error('Open-Meteo paused: '+cooldownReason('Open-Meteo'));
+  recordApiUsage('Open-Meteo',cost);
+  let res;
+  try{res=await fetch(url,{signal:AbortSignal.timeout(OM_TIMEOUT_MS)})}
+  catch(e){setCooldown('Open-Meteo',0);throw e}
+  if(!res.ok)await omFailed(res);
+  // A 200 with a broken body (HTML error page, truncated JSON) pauses like any other failure.
+  let d;try{d=await res.json()}catch(e){setCooldown('Open-Meteo',0);throw e}
+  if(!Array.isArray(d))d=[d];
+  // Overlapping loads of the same grid: an older request finishing late must not replace a newer copy.
+  const cur=omGridCache.get(key);
+  if(!cur||cur.ts<=now){if(omGridCache.size>=8)omGridCache.clear();omGridCache.set(key,{ts:now,data:d})}
+  return d;
+}
+// Drop a cached grid a loader rejected, but only that exact response: a newer copy fetched meanwhile stays.
+function forgetOmGrid(url,data){if(url&&data)for(const [k,v] of omGridCache)if(k.endsWith(' '+url)&&v.data===data)omGridCache.delete(k)}
+// When an Open-Meteo pause ends, reload what it blanked so "retrying at" is true, instead of waiting for
+// the next 30-minute tick. A hidden tab skips this; the visibilitychange handler catches up on return.
+var omResumeTimer=null; // var, not let: setCooldown (defined earlier) can read it without a temporal-dead-zone error
+function omResume(){
+  renderSourceNotice();
+  if(document.hidden)return;
+  if(rainFc&&!rainFc.grid)loadRainFcGrid(rainFc);
+  if(windField&&!windField.grid)loadWindGrid(windField);
+  if(bpCache.data&&!(bpCache.data.wind&&bpCache.data.marine))renderBigForces(true);
+}
+// --- end Open-Meteo load control ---
 async function fetchOM(lat,lon){
   log('info','Open-Meteo','Fetching 16-day forecast');
-  recordApiUsage('Open-Meteo',1);
-  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,cloudcover&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,weathercode&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&past_days=1&forecast_days=16&timezone=auto`);
-  if(!r.ok){log('err','Open-Meteo',`HTTP ${r.status}`);throw new Error(`HTTP ${r.status}`)}
+  recordApiUsage('Open-Meteo',omCost(1,17,17));
+  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,cloudcover&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,weathercode&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&past_days=1&forecast_days=16&timezone=auto`,{signal:AbortSignal.timeout(OM_TIMEOUT_MS)});
+  if(!r.ok){log('err','Open-Meteo',`HTTP ${r.status}`);await omFailed(r)}
   const data=await r.json();
   log('ok','Open-Meteo',`Hourly: ${(data.hourly?.time||[]).length}, Daily: ${(data.daily?.time||[]).length}`);
   return data;
@@ -2088,7 +2158,7 @@ async function fetchHistorical(lat,lon,key){
   const now=new Date(),yr=now.getFullYear(),m=String(now.getMonth()+1).padStart(2,'0'),d=String(now.getDate()).padStart(2,'0');
   log('info','Historical','Fetching 10-year archive from Open-Meteo');
   if(key)recordApiUsage('Visual Crossing',24); // 2 short date-range calls; light next to the ~360 of the main forecast fetch
-  recordApiUsage('Open-Meteo',1);
+  recordApiUsage('Open-Meteo',omCost(1,4,3652)); // 10 years of daily data bills as ~261 calls; cached 12h
   const[vcLast,vcThis,archive]=await Promise.all([
     key?fetch(`https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${yr-1}-${m}-01/${yr-1}-${m}-28?unitGroup=us&key=${key}&contentType=json&include=days`).then(r=>r.ok?r.json():null).catch(()=>null):null,
     key?fetch(`https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${lat},${lon}/${yr}-${m}-01/${yr}-${m}-${d}?unitGroup=us&key=${key}&contentType=json&include=days`).then(r=>r.ok?r.json():null).catch(()=>null):null,
@@ -2322,7 +2392,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.8.0';
+const APP_VERSION='1.9.0';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -2391,15 +2461,29 @@ async function initRadar(){
   // tab left open doesn't end up pointing at a dead frame and rendering the tile server's error
   // graphic across the whole map instead of the radar.
   if(radarAutoTimer)clearInterval(radarAutoTimer);
-  radarAutoTimer=setInterval(async()=>{
-    await loadRainviewerFrames();
-    if(radarActive.has('precipitation_new'))applyRadarLayers(true);
-  },600000);
+  radarAutoTimer=setInterval(()=>{if(!document.hidden)refreshRadarFrames()},600000);
   if(radarWindowTimer)clearInterval(radarWindowTimer);
   radarWindowTimer=setInterval(()=>{
     if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
   },60000);
 }
+let lastRadarFramesTs=Date.now();
+async function refreshRadarFrames(){
+  lastRadarFramesTs=Date.now();
+  await loadRainviewerFrames();
+  if(radarActive.has('precipitation_new'))applyRadarLayers(true);
+}
+// Hidden tabs skip the 10-minute radar refreshes (browsers keep running those timers in the
+// background, which spent Open-Meteo quota all day on a forgotten tab). Coming back catches up once:
+// stale radar frames are re-pulled, and the grids reload, from cache when they are still fresh.
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!radarMap)return;
+  const framesStale=Date.now()-lastRadarFramesTs>=600000;
+  if(framesStale)refreshRadarFrames();
+  // A frame refresh only restarts (and so reloads) the grids in the default Rain mode; Wind-only and
+  // Rain 48h reload here. Cache hits cost nothing; stale grids are fetched once.
+  if(!(framesStale&&radarActive.has('precipitation_new'))){if(rainFc)loadRainFcGrid(rainFc);if(windField)loadWindGrid(windField)}
+});
 function resetRadar(){if(radarMap)radarMap.setView([userLat,userLon],9,{animate:true})}
 // Re-measure the map after its container changes size; the wind canvas re-fits via the map's own
 // moveend handler, with an explicit nudge in case Leaflet sees no size change to report.
@@ -2444,7 +2528,7 @@ async function startRadarMonitor(){
   showRadarNow();
   renderRadarGlance();
   radarMonitorTimers.push(setInterval(renderRadarGlance,30000));
-  radarMonitorTimers.push(setInterval(async()=>{await refreshAll();showRadarNow();renderRadarGlance()},600000));
+  radarMonitorTimers.push(setInterval(async()=>{if(document.hidden)return;await refreshAll();showRadarNow();renderRadarGlance()},600000));
   try{if(navigator.wakeLock)radarWakeLock=await navigator.wakeLock.request('screen')}catch(e){}
 }
 function stopRadarMonitor(){
@@ -2575,17 +2659,20 @@ function drawWindStatic(wf){
   }
   ctx.globalAlpha=1;
 }
+// Panning or zooming fires moveend once per gesture, and a few quick drags used to cost a full grid
+// download each. Wait until the map has been still for GRID_MOVE_DELAY_MS, then load once.
+const GRID_MOVE_DELAY_MS=800;
+function debounceGridLoad(field,load){clearTimeout(field.moveTimer);field.moveTimer=setTimeout(()=>load(field),GRID_MOVE_DELAY_MS)}
 async function loadWindGrid(wf){
   const b=radarMap.getBounds().pad(0.1),rows=6,cols=8,lats=[],lons=[];
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
     lats.push((b.getSouth()+(b.getNorth()-b.getSouth())*r/(rows-1)).toFixed(3));
     lons.push((b.getWest()+(b.getEast()-b.getWest())*c/(cols-1)).toFixed(3));
   }
-  const token=++wf.token;
+  const token=++wf.token;let url='',d=null;
   try{
-    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m&past_days=1&forecast_days=3&timeformat=unixtime&wind_speed_unit=mph`);
-    if(!res.ok)throw new Error('HTTP '+res.status);
-    let d=await res.json();if(!Array.isArray(d))d=[d];
+    url=`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m&past_days=1&forecast_days=3&timeformat=unixtime&wind_speed_unit=mph`;
+    d=await fetchOmGrid(url,omCost(rows*cols,2,4));
     if(wf.stopped||token!==wf.token)return;
     const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=Math.max(0,times.findIndex(x=>x>=t0));
     const pastHours=Math.min(2,start);
@@ -2602,7 +2689,11 @@ async function loadWindGrid(wf){
     wf.t=Math.min(wf.t,g.hours.length-1);
     setWindTime(wf.t);
     if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
-  }catch(e){log('err','Wind map','Wind grid fetch failed',e.message)}
+  }catch(e){
+    forgetOmGrid(url,d); // a response that failed to decode is not reused from the cache
+    log('err','Wind map','Wind grid fetch failed',e.message);
+    if(!wf.stopped&&token===wf.token&&!wf.grid&&currentRadarType==='wind_new')setRadarTimeLabel(`Wind unavailable: ${cooldownReason('Open-Meteo')||'Open-Meteo did not respond'}`);
+  }
 }
 function startWindField(){
   const container=radarMap.getContainer(),canvas=document.createElement('canvas');
@@ -2619,11 +2710,11 @@ function startWindField(){
   resize();
   wf.onResize=resize;
   wf.onMoveStart=()=>{canvas.style.opacity='0';wf.arrows.clearLayers();wf.arrowHour=-1};
-  wf.onMoveEnd=()=>{resize();canvas.style.opacity='1';loadWindGrid(wf)};
+  wf.onMoveEnd=()=>{resize();canvas.style.opacity='1';debounceGridLoad(wf,loadWindGrid)};
   radarMap.on('movestart zoomstart',wf.onMoveStart);
   radarMap.on('moveend',wf.onMoveEnd);
   window.addEventListener('resize',wf.onResize);
-  wf.timer=setInterval(()=>loadWindGrid(wf),600000);
+  wf.timer=setInterval(()=>{if(!document.hidden)loadWindGrid(wf)},OM_GRID_REFRESH_MS);
   const ctx=wf.ctx;
   const frame=()=>{
     if(wf.stopped)return;
@@ -2648,7 +2739,7 @@ function startWindField(){
 function stopWindField(){
   if(!windField)return;
   const wf=windField;windField=null;
-  wf.stopped=true;cancelAnimationFrame(wf.raf);clearInterval(wf.timer);
+  wf.stopped=true;cancelAnimationFrame(wf.raf);clearInterval(wf.timer);clearTimeout(wf.moveTimer);
   radarMap.off('movestart zoomstart',wf.onMoveStart);radarMap.off('moveend',wf.onMoveEnd);
   window.removeEventListener('resize',wf.onResize);
   radarMap.removeLayer(wf.arrows);wf.canvas.remove();
@@ -2728,24 +2819,23 @@ function setRadarTimelineTime(minutes){
       const hours=Math.floor(radarTimelineMinutes/60),minutes=radarTimelineMinutes%60;
       const ahead=`${hours?hours+'h':''}${minutes?' '+minutes+'m':''}`.trim();
       setRadarTimeLabel(`${clock} (+${ahead} model forecast)`);
-    }else setRadarTimeLabel(`${clock} (rain forecast unavailable)`);
+    }else setRadarTimeLabel(`${clock} (rain forecast unavailable${cooldownReason('Open-Meteo')?': '+cooldownReason('Open-Meteo'):''})`);
   }
   if(windField?.grid)setWindTime((timestamp/1000-windField.grid.t0)/3600);
 }
 async function loadRainFcGrid(rf){
-  const b=radarMap.getBounds().pad(0.1),rows=9,cols=12,lats=[],lons=[];
+  const b=radarMap.getBounds().pad(0.1),rows=6,cols=8,lats=[],lons=[];
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
     lats.push((b.getSouth()+(b.getNorth()-b.getSouth())*r/(rows-1)).toFixed(3));
     lons.push((b.getWest()+(b.getEast()-b.getWest())*c/(cols-1)).toFixed(3));
   }
-  const token=++rf.token;
+  const token=++rf.token;let url='',d=null;
   try{
-    const res=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=precipitation&forecast_days=3&timeformat=unixtime`);
-    if(!res.ok)throw new Error('HTTP '+res.status);
-    let d=await res.json();if(!Array.isArray(d))d=[d];
+    url=`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=precipitation&forecast_days=3&timeformat=unixtime`;
+    d=await fetchOmGrid(url,omCost(rows*cols,1,3));
     if(rf.stopped||token!==rf.token)return;
     const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=times.findIndex(x=>x>=t0);
-    if(start<0||d.length!==rows*cols)throw new Error('Rain forecast grid has no current coverage or is incomplete');
+    if(start<0||d.length!==rows*cols||times.length-start<RAIN_FC_HOURS+1)throw new Error('Rain forecast grid has no current coverage or is incomplete');
     const g={bounds:b,rows,cols,t0:times[start],hours:[]};
     for(let h=0;h<=RAIN_FC_HOURS&&start+h<times.length;h++){
       const values=d.map(p=>p.hourly.precipitation[start+h]);
@@ -2757,11 +2847,12 @@ async function loadRainFcGrid(rf){
     if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
     else setRainFcTime(rf.t);
   }catch(e){
+    forgetOmGrid(url,d); // never serve a rejected grid again from the cache
     if(rf.stopped||token!==rf.token)return;
     rf.grid=null;rf.ctx.clearRect(0,0,rf.canvas.width,rf.canvas.height);
     log('err','Rain forecast map','Grid fetch failed',e.message);
     if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
-    else setRadarTimeLabel('Rain forecast unavailable');
+    else setRadarTimeLabel(`Rain forecast unavailable${cooldownReason('Open-Meteo')?': '+cooldownReason('Open-Meteo'):''}`);
   }
 }
 function startRainFc(){
@@ -2771,16 +2862,16 @@ function startRainFc(){
   const rf=rainFc={canvas,ctx:canvas.getContext('2d'),tmp:document.createElement('canvas'),grid:null,token:0,stopped:false,t:0};
   const size=()=>{const s=radarMap.getSize();canvas.width=s.x;canvas.height=s.y};
   size();
-  rf.onMoveEnd=()=>{size();drawRainFc(rf);loadRainFcGrid(rf)};
+  rf.onMoveEnd=()=>{size();drawRainFc(rf);debounceGridLoad(rf,loadRainFcGrid)};
   rf.onMove=()=>drawRainFc(rf);
   radarMap.on('moveend',rf.onMoveEnd);
   radarMap.on('move zoom',rf.onMove);
-  rf.timer=setInterval(()=>loadRainFcGrid(rf),600000);
+  rf.timer=setInterval(()=>{if(!document.hidden)loadRainFcGrid(rf)},OM_GRID_REFRESH_MS);
   loadRainFcGrid(rf);
 }
 function stopRainFc(){
   if(!rainFc)return;
-  const rf=rainFc;rainFc=null;rf.stopped=true;clearInterval(rf.timer);
+  const rf=rainFc;rainFc=null;rf.stopped=true;clearInterval(rf.timer);clearTimeout(rf.moveTimer);
   radarMap.off('moveend',rf.onMoveEnd);radarMap.off('move zoom',rf.onMove);rf.canvas.remove();
 }
 // Overlays are stackable: radarActive holds every layer that is switched on. The two rain layers
@@ -3122,7 +3213,7 @@ async function fetchForecastData(includeVC=true){
   }
   if(!isOnCooldown('Open-Meteo')){
     try{sources.push(normOM(await fetchOM(userLat,userLon)));log('ok','Open-Meteo','OK')}
-    catch(e){setCooldown('Open-Meteo',0)}
+    catch(e){if(!apiCooldown['Open-Meteo'])setCooldown('Open-Meteo',extractHttpStatus(e.message))}
   }
   if(!isOnCooldown('NOAA/NWS')){
     try{sources.push(normNWS(await fetchNWS(userLat,userLon)));log('ok','NOAA/NWS','OK');delete apiCooldown['NOAA/NWS']}
@@ -3845,24 +3936,35 @@ function solarWindLevel(speed,bz){
 }
 // --- end big forces helpers ---
 
-let bpTab='santaana',bpCache={ts:0,data:null};
+let bpTab='santaana',bpCache={ts:0,ttl:0,data:null};
 const bpDir=d=>d==null||isNaN(d)?'–':windDir(((d%360)+360)%360);
 async function fetchBigForces(force){
-  if(!force&&bpCache.data&&Date.now()-bpCache.ts<20*60000)return bpCache.data;
+  if(!force&&bpCache.data&&Date.now()-bpCache.ts<bpCache.ttl)return bpCache.data;
   const pts=BP_POINTS.map(p=>p.k==='home'?{...p,lat:userLat,lon:userLon}:p);
-  const j=async u=>{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()};
+  // Open-Meteo timeouts, error statuses and unreadable bodies all start the shared pause; NOAA failures don't.
+  const j=async u=>{
+    const isOM=u.includes('open-meteo.com'),pause=e=>{if(isOM)setCooldown('Open-Meteo',0);throw e};
+    const r=await fetch(u,{signal:AbortSignal.timeout(OM_TIMEOUT_MS)}).catch(pause);
+    if(!r.ok){if(isOM)await omFailed(r);throw new Error('HTTP '+r.status)}
+    return r.json().catch(pause);
+  };
+  // Open-Meteo pressure/wind (one call per point) and marine (one call) share the Open-Meteo quota and pause.
+  const omOk=!isOnCooldown('Open-Meteo');
+  if(omOk)recordApiUsage('Open-Meteo',omCost(pts.length,7,3)+1);
+  const om=u=>omOk?j(u):Promise.resolve(null);
   const [wind,marine,swSpeed,swMag]=await Promise.all([
-    j(`https://api.open-meteo.com/v1/forecast?latitude=${pts.map(p=>p.lat).join(',')}&longitude=${pts.map(p=>p.lon).join(',')}`+
+    om(`https://api.open-meteo.com/v1/forecast?latitude=${pts.map(p=>p.lat).join(',')}&longitude=${pts.map(p=>p.lon).join(',')}`+
       '&current=pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,temperature_2m'+
       '&hourly=pressure_msl&forecast_days=3&wind_speed_unit=mph&temperature_unit=fahrenheit&timezone=auto').catch(e=>{log('err','Big forces','Wind/pressure fetch failed',e.message);return null}),
-    j('https://marine-api.open-meteo.com/v1/marine?latitude=33.55&longitude=-117.95&current=sea_surface_temperature,ocean_current_velocity,ocean_current_direction,wave_height,wave_period&temperature_unit=fahrenheit&timezone=auto').catch(()=>null),
+    om('https://marine-api.open-meteo.com/v1/marine?latitude=33.55&longitude=-117.95&current=sea_surface_temperature,ocean_current_velocity,ocean_current_direction,wave_height,wave_period&temperature_unit=fahrenheit&timezone=auto').catch(()=>null),
     j('https://services.swpc.noaa.gov/products/summary/solar-wind-speed.json').catch(()=>null),
     j('https://services.swpc.noaa.gov/products/summary/solar-wind-mag-field.json').catch(()=>null),
   ]);
   // Coerce feed values to numbers: they're interpolated into HTML, so nothing but numbers gets through.
   const num=v=>v==null||v===''||!isFinite(Number(v))?null:Number(v);
   const data={pts,wind:Array.isArray(wind)?wind:null,marine,sw:{speed:num(swSpeed?.[0]?.proton_speed),bt:num(swMag?.[0]?.bt),bz:num(swMag?.[0]?.bz_gsm)}};
-  bpCache={ts:Date.now(),data};
+  // Missing Open-Meteo data (paused or failed) is kept for 2 minutes, not 20, so it comes back soon after.
+  bpCache={ts:Date.now(),ttl:(data.wind&&data.marine?20:2)*60000,data};
   if(cachedCon)renderMetrics();
   return data;
 }
@@ -3917,7 +4019,7 @@ function santaAnaSvg(s){
 }
 function bigSantaAnaHtml(d){
   const s=bpStateAt(d),lev=santaAnaLevel(s?.grad);
-  if(!s)return`${santaAnaSvg(null)}<div style="font-size:13px;opacity:0.7;margin-top:10px">Live pressure data is unavailable right now. The map shows the usual Santa Ana pattern.</div>${bpMore('openSantaAnaDetail','The full Santa Ana story ›')}`;
+  if(!s)return`${santaAnaSvg(null)}<div style="font-size:13px;opacity:0.7;margin-top:10px">Live pressure data is unavailable right now${cooldownReason('Open-Meteo')?` (${cooldownReason('Open-Meteo')})`:''}. The map shows the usual Santa Ana pattern.</div>${bpMore('openSantaAnaDetail','The full Santa Ana story ›')}`;
   const o=s.outlook,t=i=>bpWhen(s.times[i]);
   const spell=o.untilIdx!=null?(o.runsPastForecast?`Offshore push continues through at least ${t(o.untilIdx)} (end of the 3-day forecast).`:`Offshore push expected to ease around ${t(o.untilIdx)}.`)
     :o.startsIdx!=null?`Next offshore push builds around ${t(o.startsIdx)}.`:'No offshore push in the next 3 days.';
@@ -3990,7 +4092,7 @@ function bigOceanHtml(d){
       <div><div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.5px">Sea surface off Newport</div><div style="font-size:22px;font-weight:300">${Math.round(m.sea_surface_temperature)}°F</div></div>
       <div><div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.5px">Surface current</div><div style="font-size:22px;font-weight:300">${kmh2mph(m.ocean_current_velocity).toFixed(1)} mph</div><div style="font-size:12px;opacity:0.7">toward ${bpDir(m.ocean_current_direction)}</div></div>
       <div><div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.5px">Waves</div><div style="font-size:22px;font-weight:300">${(m.wave_height*3.281).toFixed(1)} ft</div><div style="font-size:12px;opacity:0.7">every ${Math.round(m.wave_period)} s</div></div></div>`
-    :'<div style="font-size:13px;opacity:0.7;margin-bottom:10px">Live ocean data is unavailable right now.</div>'}
+    :`<div style="font-size:13px;opacity:0.7;margin-bottom:10px">Live ocean data is unavailable right now${cooldownReason('Open-Meteo')?` (${cooldownReason('Open-Meteo')})`:''}.</div>`}
     ${oceanSvg(enso)}
     <div style="font-size:11px;opacity:0.55;margin:4px 0 10px;text-align:center">Schematic of the North Pacific, not to scale.</div>
     <div style="font-size:13px;line-height:1.6;opacity:0.88">Our coast sits on the <strong>California Current</strong>, a slow, cold, river-in-the-sea flowing south from Alaska. It's why SoCal water stays cool and why we get June Gloom. ${ensoTxt}</div>
@@ -4226,6 +4328,7 @@ function updateHeaderClock(){
 }
 updateHeaderClock();setInterval(updateHeaderClock,1000);
 setInterval(updateTodayCharts,60000);
+setInterval(renderSourceNotice,60000); // clears an expired "retrying at" notice
 // When the file on disk was last saved — if this doesn't match the latest change, the tab is showing a
 // cached copy and needs a reload (the VS Code preview tab in particular holds onto old versions).
 document.getElementById('buildStamp').textContent='v'+APP_VERSION+' · '+new Date(document.lastModified).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});

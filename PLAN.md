@@ -1,6 +1,38 @@
 # PLAN.md
 
-## Active milestone: Rolling 12-hour radar
+## Active milestone: v1.9.0 Open-Meteo load control
+
+**Outcome:** The radar map stops over-calling Open-Meteo (free cap 10,000 calls/day, 5,000/hour,
+600/minute per IP; each map point counts as a call), cards say why data is missing, and Settings
+shows real Open-Meteo usage. Supersedes PR 22 (its three commits are included).
+**Out of scope:** a Vercel caching proxy, OpenWeatherMap key fix (see BACKLOG.md).
+
+| Task | State |
+| --- | --- |
+| Include PR 22: 48-point rain grid (was 108), 10 s timeouts, full 48 h coverage | done |
+| Debounce grid reloads after pan/zoom (800 ms); refresh grids every 30 min, reuse them in between | done |
+| Stop the double reload (radar-frame refresh restarted the grid); skip timers while the tab is hidden | done |
+| One shared Open-Meteo pause on 429/timeout (2 min for the per-minute limit, else 60/5 min) | done |
+| Plain-language reasons: notice under the banner, radar label, Big forces | done |
+| Meter Open-Meteo per point against 10,000/day in Settings | done |
+| PR, review, merge on request, production check, tag v1.9.0 | in_progress |
+
+**Acceptance:** an open tab refreshes each 48-point grid every 30 min: ≈ 2,300 calls/day with rain
+only, ≈ 7,100/day worst case in Monitor mode left on 24 h (all layers, its 10-minute Refresh all, archive),
+was ≈ 31,000+; a burst of pans costs one grid; layer toggles and Refresh all reuse the cache; a
+paused Open-Meteo sends no requests and every affected card names the reason and retry time.
+**Validation (repo root, 2026-12-02):** `node --test tests/*.test.js` 93/93 pass (21 new in
+`tests/open-meteo-load.test.js`); both inline scripts compile with `vm.Script`; `git diff --check`
+clean. Browser (local server): page load sent 5 Open-Meteo requests costing 323 (incl. 261 for the
+uncached archive); 5 quick pans → 1 grid; wind on → 1 grid; wind off/on, radar-frame refresh and
+Refresh all → 0 grids; simulated 429 → 0 requests, notice, radar label and Big forces showed
+"Open-Meteo limit reached, retrying at …"; no console errors. Hidden-tab pause is covered by
+static tests only. Re-checked after review fixes (2026-12-02): 5 pans → 1 grid, wind on → 1,
+frame refresh → 0, and a simulated short pause cleared its notice and reloaded the blanked rain grid on
+its own; no console errors.
+**Next action:** review and merge the PR (user), then check the production deploy and tag v1.9.0.
+
+## Previous milestone: Rolling 12-hour radar
 
 **Outcome:** Default Rain slider spans two hours before the current hour through ten hours
 ahead, with observed radar in the past and clearly labeled Open-Meteo rain forecasts ahead.
@@ -39,8 +71,7 @@ not ten-hour observed radar.
   `/AGENTS.md`, `/tests/*` and `/weather-dashboard/watcher/*` return 404; `/` returns 200 with
   v1.8.0, byte-identical to the repo file.
 
-**Next action:** none open on this milestone. Candidate: review PR 22 (`cautious-system`, 3
-rain-forecast fixes: smaller Open-Meteo grid, 10 s timeout, full forecast coverage).
+**Next action:** none; PR 22's fixes were folded into v1.9.0.
 
 ## Previous milestone: Cleaner rolling Today charts
 

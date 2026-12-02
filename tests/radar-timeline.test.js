@@ -6,6 +6,7 @@ const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'weather-dashboard', 'weather-dashboard.html'), 'utf8');
 const timeline = html.slice(html.indexOf('const RADAR_PAST_MINUTES='), html.indexOf('async function loadRainFcGrid('));
+const omBlock = html.slice(html.indexOf('// --- OPEN-METEO LOAD CONTROL ---'), html.indexOf('// --- end Open-Meteo load control ---'));
 const now = new Date(2026, 9, 31, 10, 23).getTime();
 const hour = 3600000;
 
@@ -23,8 +24,14 @@ function setup() {
     setRainviewerFrameIndex(i) { context.frame = i; layers[0].setOpacity(0.75); },
     setRainFcTime(t) { context.forecastHour = t; },
     setWindTime(t) { context.windHour = t; },
+    AbortSignal,
+    isOnCooldown: () => Boolean(context.paused),
+    recordApiUsage(source, cost) { context.usage = (context.usage || 0) + cost; },
+    setCooldown(source, status, minutes) { context.cooldown = { status, minutes }; },
+    cooldownReason: () => context.reason || '',
   };
   vm.createContext(context);
+  vm.runInContext(omBlock, context);
   vm.runInContext(html.slice(html.indexOf('function setRadarTimeLabel('), html.indexOf('function getOrCreateFrameLayer(')), context);
   vm.runInContext(timeline, context);
   return { context, nodes, layers, base };
@@ -120,20 +127,23 @@ test('wind interpolation and arrows index history without shifting the current f
 });
 
 test('failed or malformed rain grids clear stale imagery and explicitly report unavailable', async () => {
-  for (const kind of ['http', 'incomplete', 'missing-value', 'misaligned']) {
+  for (const kind of ['http', 'incomplete', 'short-forecast', 'missing-value', 'misaligned']) {
     const { context, nodes, base } = setup();
     context.currentRadarType = 'precipitation_new';
     context.RAIN_FC_HOURS = 48;
-    context.log = () => {};
+    context.OM_TIMEOUT_MS = 10000;
+    context.AbortSignal = AbortSignal;
+    context.log = (...args) => { context.error = args.at(-1); };
     const bounds = { pad() { return this; }, getSouth: () => 0, getNorth: () => 1, getWest: () => 0, getEast: () => 1 };
     context.radarMap = { getBounds: () => bounds };
-    const times = [base / 1000, base / 1000 + 3600];
-    const data = Array.from({ length: kind === 'incomplete' ? 1 : 108 }, () => ({
-      hourly: { time: [...times], precipitation: [0, 1] },
+    const times = Array.from({ length: kind === 'short-forecast' ? 48 : 49 }, (_, i) => base / 1000 + i * 3600);
+    const data = Array.from({ length: kind === 'incomplete' ? 1 : 48 }, () => ({
+      hourly: { time: [...times], precipitation: times.map(() => 1) },
     }));
     if (kind === 'missing-value') data[0].hourly.precipitation[1] = null;
     if (kind === 'misaligned') data[0].hourly.time[1] += 3600;
-    context.fetch = async () => ({ ok: kind !== 'http', status: 503, json: async () => data });
+    let fetched = false;
+    context.fetch = async () => { fetched = true; return { ok: kind !== 'http', status: 503, json: async () => data }; };
     const rf = context.rainFc;
     rf.token = 0;
     rf.t = 0;
@@ -144,10 +154,41 @@ test('failed or malformed rain grids clear stale imagery and explicitly report u
     context.setRadarTimelineTime(600);
     vm.runInContext(html.slice(html.indexOf('async function loadRainFcGrid('), html.indexOf('function startRainFc(')), context);
     await context.loadRainFcGrid(rf);
+    assert.equal(fetched, true, kind);
+    assert.match(context.error, kind === 'http' ? /HTTP 503/ : kind === 'incomplete' || kind === 'short-forecast' ? /incomplete/ : /missing or misaligned/, kind);
     assert.equal(rf.grid, null, kind);
     assert.equal(context.cleared, true, kind);
     assert.match(nodes.radarTimeLabel.textContent, /rain forecast unavailable/, kind);
   }
+});
+
+test('rain grid retains 48 forecast hours even when requested late in the UTC day', async () => {
+  const { context } = setup();
+  const midnight = Date.UTC(2026, 9, 31) / 1000;
+  const current = midnight + 23 * 3600;
+  context.Date = class extends Date { static now() { return current * 1000; } };
+  context.currentRadarType = 'rain_fc';
+  context.RAIN_FC_HOURS = 48;
+  context.OM_TIMEOUT_MS = 10000;
+  context.AbortSignal = AbortSignal;
+  context.log = () => {};
+  const bounds = { pad() { return this; }, getSouth: () => 0, getNorth: () => 1, getWest: () => 0, getEast: () => 1 };
+  context.radarMap = { getBounds: () => bounds };
+  const rf = context.rainFc;
+  Object.assign(rf, { token: 0, t: 0, tmp: {}, ctx: { clearRect() {} } });
+  let url;
+  context.fetch = async request => {
+    url = new URL(request);
+    const times = Array.from({ length: Number(url.searchParams.get('forecast_days')) * 24 }, (_, i) => midnight + i * 3600);
+    return { ok: true, json: async () => Array.from({ length: 48 }, () => ({
+      hourly: { time: times, precipitation: times.map(() => 1) },
+    })) };
+  };
+  vm.runInContext(html.slice(html.indexOf('async function loadRainFcGrid('), html.indexOf('function startRainFc(')), context);
+  await context.loadRainFcGrid(rf);
+  assert.equal(url.searchParams.get('forecast_days'), '3');
+  assert.equal(rf.grid.t0, current);
+  assert.equal(rf.grid.hours.length, 49);
 });
 
 test('Rain/Now/All/Monitor use the combined timeline; optional forecast controls remain', () => {
