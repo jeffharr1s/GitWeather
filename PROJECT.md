@@ -35,6 +35,13 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     while the tab is hidden.
     Any 429 or timeout pauses every Open-Meteo request (2 min for the per-minute limit), and the page
     shows the reason and retry time. Settings → Today's API usage meters Open-Meteo per point.
+  - Forecast loading (v1.10.0): the five sources, the NWS alerts check and the start-up loads run at the
+    same time; every provider request has a 10 s limit. Each source's raw answer is saved in
+    localStorage (`wk_src_*`, per location; same local day except Visual Crossing). Reused copies drop
+    hours/days that have passed so they line up with now. A page load reuses copies under 30 min
+    (Visual Crossing 3 h, also on Refresh); a Visual Crossing copy up to 12 h old fills in when it is
+    skipped. Active NWS watches/warnings/advisories (`api.weather.gov/alerts/active?point=`) show as
+    banners at the top; a warning disappears when its end time passes (checked every minute).
   - API keys and Telegram credentials are entered in the page's Settings and stored in that browser's
     localStorage only. They are never in the repo or the deployed files.
   - Quota note: Visual Crossing ≈ 2 refreshes/day on the free plan (~360 records per call, 1000/day).
@@ -56,7 +63,7 @@ built-in runner (Node 18+, no dependencies).
 
 | Check | Command |
 | --- | --- |
-| Regression tests (watcher alerts, bot commands/formatting, NOAA/Open-Meteo source wiring, Open-Meteo load control, CDN fingerprints present) | `node --test tests/*.test.js` (bash) or `node --test (Get-ChildItem tests/*.test.js).FullName` (PowerShell). Node 22 treats a bare `tests/` as a module path and fails. |
+| Regression tests (watcher alerts, bot commands/formatting, NOAA/Open-Meteo source wiring, Open-Meteo load control, forecast loading and NWS warnings, CDN fingerprints present) | `node --test tests/*.test.js` (bash) or `node --test (Get-ChildItem tests/*.test.js).FullName` (PowerShell). Node 22 treats a bare `tests/` as a module path and fails. |
 | CDN fingerprints still match live files (needs internet) | `node tests/check-cdn-online.js` |
 | Watcher and bot syntax | `node --check weather-dashboard/watcher/weather-watcher.js` and `.../telegram-bot.js` |
 | JSON validity | `node -e "JSON.parse(require('fs').readFileSync('weather-dashboard/vercel.json','utf8'))"` (same for `watcher/config.example.json`) |
@@ -104,6 +111,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
+| 1.10.0 | Faster loading: parallel source requests with 10 s limits, saved copies across reloads (Visual Crossing at most once per 3 h), NWS warnings banner |
 | 1.9.0 | Open-Meteo load control: debounced and cached radar grids (48 points), no hidden-tab refreshes, shared pause with on-page reasons, per-point usage meter. Merged `1f1e065`, production verified and tagged 2026-12-02 |
 | 1.8.0 | Default radar Rain timeline: two hours back, ten hours ahead with labeled model forecasts |
 | 1.7.0 | Cleaner Today charts: weekday heading, short time labels and rolling 12-hour window starting two hours back |

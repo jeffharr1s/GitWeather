@@ -281,7 +281,8 @@ test('the end of an Open-Meteo pause reloads what it blanked, once, when the tab
   vm.runInContext(between('function setCooldown(', 'function isOnCooldown('), context);
   context.setCooldown('Open-Meteo', 429, 2);
   assert.equal(timers.length, 1);
-  assert.equal(timers[0].ms, 2 * 60000 + 1000);
+  // until - Date.now() + 1 s; a busy machine can lose a few ms between the two clock reads
+  assert.ok(timers[0].ms <= 2 * 60000 + 1000 && timers[0].ms > 2 * 60000 + 900, String(timers[0].ms));
   context.setCooldown('NOAA/NWS', 0);
   assert.equal(timers.length, 1); // only Open-Meteo schedules a resume
 
