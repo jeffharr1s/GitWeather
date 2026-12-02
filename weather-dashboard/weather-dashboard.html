@@ -3188,13 +3188,27 @@ const SRC_SAVED_MIN={'Visual Crossing':180,'OpenWeatherMap':30,'Tomorrow.io':30,
 const VC_FALLBACK_MIN=12*60; // an older VC copy still beats dropping VC from the consensus
 function srcSavedKey(source){return 'wk_src_'+source.replace(/[^a-z]/gi,'').toLowerCase()}
 function localDay(t){const d=new Date(t);return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()}
+// A saved copy can be from an earlier hour (Visual Crossing's even from yesterday). These drop what has
+// passed so the first hour/day is now, like a fresh answer. (Open-Meteo and OpenWeatherMap's
+// normalizers already line up with the current time.)
+function hourStartMs(t){const d=new Date(t);d.setMinutes(0,0,0);return d.getTime()}
+function localDateStr(t){const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const ALIGN_SAVED={
+  'NOAA/NWS':(raw,now)=>{const p=raw?.hourly?.properties?.periods;if(!Array.isArray(p))return raw;const h0=hourStartMs(now);
+    return{...raw,hourly:{...raw.hourly,properties:{...raw.hourly.properties,periods:p.filter(x=>!(Date.parse(x.startTime)<h0))}}}},
+  'Tomorrow.io':(raw,now)=>{const tl=raw?.timelines||raw;if(!Array.isArray(tl?.hourly))return raw;const h0=hourStartMs(now);
+    const aligned={...tl,hourly:tl.hourly.filter(x=>!(Date.parse(x.time)<h0))};return raw.timelines?{...raw,timelines:aligned}:aligned},
+  'Visual Crossing':(raw,now)=>{if(!Array.isArray(raw?.days))return raw;const d=localDateStr(now);return{...raw,days:raw.days.filter(x=>!(String(x.datetime)<d))}},
+};
+function alignSaved(source,raw,now=Date.now()){return (ALIGN_SAVED[source]||(x=>x))(raw,now)}
 function loadSavedSource(source,maxMin,now=Date.now()){
   try{
     const raw=localStorage.getItem(srcSavedKey(source));if(!raw)return null;
     const c=JSON.parse(raw);
     if(!c||!c.data||String(c.lat)!==String(userLat)||String(c.lon)!==String(userLon))return null;
-    // Same local day only: the normalizers treat the first day in the answer as today.
-    if(!(c.ts<=now)||now-c.ts>maxMin*60000||localDay(c.ts)!==localDay(now))return null;
+    if(!(c.ts<=now)||now-c.ts>maxMin*60000)return null;
+    // Same local day, except Visual Crossing, whose past days alignSaved drops (other daily lists aren't re-dated).
+    if(source!=='Visual Crossing'&&localDay(c.ts)!==localDay(now))return null;
     return c;
   }catch(e){return null}
 }
@@ -3208,7 +3222,7 @@ function trimNwsRaw(raw){const q=raw?.grid?.properties?.quantitativePrecipitatio
 async function loadSource(source,{useSaved,fetchRaw,norm,onFail,trim=x=>x}){
   if(useSaved){
     const saved=loadSavedSource(source,SRC_SAVED_MIN[source]);
-    if(saved)try{const s=norm(saved.data);log('info',source,`Using the copy saved ${Math.round((Date.now()-saved.ts)/60000)} min ago; no request sent.`);return{s,ts:saved.ts}}catch(e){}
+    if(saved)try{const s=norm(alignSaved(source,saved.data));log('info',source,`Using the copy saved ${Math.round((Date.now()-saved.ts)/60000)} min ago; no request sent.`);return{s,ts:saved.ts}}catch(e){}
   }
   try{
     const raw=await fetchRaw();if(raw==null)return null;
@@ -3303,7 +3317,7 @@ async function fetchForecastData(includeVC=true,useSaved=false){
   // letting it silently drop out of the consensus. A saved copy is re-normalized for the current hour.
   if(keys.vc&&!got.some(r=>r.s.source==='Visual Crossing')){
     const saved=loadSavedSource('Visual Crossing',VC_FALLBACK_MIN);
-    let vc=null;if(saved)try{vc={s:normVC(saved.data),ts:saved.ts}}catch(e){}
+    let vc=null;if(saved)try{vc={s:normVC(alignSaved('Visual Crossing',saved.data)),ts:saved.ts}}catch(e){}
     if(!vc){const prev=cachedSources.find(s=>s.source==='Visual Crossing');if(prev)vc={s:prev,ts:lastForecastFetchTs||Date.now()}}
     if(vc){got.push(vc);log('info','Visual Crossing',`Using its copy from ${timeLabel(vc.ts)}.`)}
   }
@@ -4412,6 +4426,7 @@ function updateHeaderClock(){
 updateHeaderClock();setInterval(updateHeaderClock,1000);
 setInterval(updateTodayCharts,60000);
 setInterval(renderSourceNotice,60000); // clears an expired "retrying at" notice
+setInterval(renderNwsAlerts,60000); // drops an NWS warning once its end time passes, without a new request
 // When the file on disk was last saved — if this doesn't match the latest change, the tab is showing a
 // cached copy and needs a reload (the VS Code preview tab in particular holds onto old versions).
 document.getElementById('buildStamp').textContent='v'+APP_VERSION+' · '+new Date(document.lastModified).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});

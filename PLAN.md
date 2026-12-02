@@ -31,6 +31,10 @@ NWS points and the alerts check within 1 ms of each other and saved copies of 21
 reload sent only the alerts check, logged "Using the copy saved 0 min ago" for both sources and drew
 the charts (156 hourly points); real active alerts (a Severe High Wind Watch and a Moderate Dense Fog
 Advisory, from elsewhere) rendered as red and amber banners with end time, details and link; no console errors.
+**Review fixes (PR 32):** reused NWS and Tomorrow.io copies now drop past hours (their normalizers
+keep the first hour as-is, so a copy crossing an hour boundary was one hour behind); the Visual
+Crossing fallback works across midnight by dropping past days; expired warnings are removed every
+minute. `node --test tests/*.test.js` 110/110; each fix fails a test when reverted.
 **Next action:** PR review, then merge on the user's approval, production check, tag v1.10.0.
 
 ## Previous milestone: v1.9.0 Open-Meteo load control

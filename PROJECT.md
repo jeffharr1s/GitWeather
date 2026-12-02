@@ -37,10 +37,11 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     shows the reason and retry time. Settings → Today's API usage meters Open-Meteo per point.
   - Forecast loading (v1.10.0): the five sources, the NWS alerts check and the start-up loads run at the
     same time; every provider request has a 10 s limit. Each source's raw answer is saved in
-    localStorage (`wk_src_*`, per location, same local day). A page load reuses copies under 30 min
+    localStorage (`wk_src_*`, per location; same local day except Visual Crossing). Reused copies drop
+    hours/days that have passed so they line up with now. A page load reuses copies under 30 min
     (Visual Crossing 3 h, also on Refresh); a Visual Crossing copy up to 12 h old fills in when it is
     skipped. Active NWS watches/warnings/advisories (`api.weather.gov/alerts/active?point=`) show as
-    banners at the top.
+    banners at the top; a warning disappears when its end time passes (checked every minute).
   - API keys and Telegram credentials are entered in the page's Settings and stored in that browser's
     localStorage only. They are never in the repo or the deployed files.
   - Quota note: Visual Crossing ≈ 2 refreshes/day on the free plan (~360 records per call, 1000/day).

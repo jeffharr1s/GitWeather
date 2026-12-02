@@ -246,3 +246,41 @@ test('the warnings check renders into the page, and a failed check keeps the las
   assert.match(ctx.alertsEl.innerHTML, /NWS: Wind Advisory/);
   assert.ok(ctx.logs.some(l => /Could not check for warnings \(HTTP 500\)/.test(l)));
 });
+
+test('saved NWS and Tomorrow.io copies drop hours that have passed, so they line up with now', async () => {
+  const { ctx, save } = setup({ keys: { tio: 'k' } });
+  const iso = h => new Date(2026, 11, 2, h, 0, 0).toISOString();
+  save('NOAA/NWS', 5, { hourly: { properties: { periods: [11, 12, 13].map(h => ({ startTime: iso(h) })) } }, grid: null });
+  save('Tomorrow.io', 5, { timelines: { hourly: [11, 12, 13].map(h => ({ time: iso(h) })), daily: [1] } });
+  save('Open-Meteo', 5);
+  await ctx.fetchForecastData(true, true);
+  const raw = src => ctx.cachedSources.find(s => s.source === src).raw;
+  assert.deepEqual(raw('NOAA/NWS').hourly.properties.periods.map(p => p.startTime), [iso(12), iso(13)]);
+  assert.deepEqual(raw('Tomorrow.io').timelines.hourly.map(p => p.time), [iso(12), iso(13)]);
+  assert.equal(raw('Tomorrow.io').timelines.daily.length, 1);
+  // the stored copy itself is untouched
+  const stored = JSON.parse(ctx.localStorage.getItem(ctx.srcSavedKey('NOAA/NWS')));
+  assert.equal(stored.data.hourly.properties.periods.length, 3);
+});
+
+test('the Visual Crossing fallback works across midnight, starting from today', async () => {
+  const sixAm = new Date(2026, 11, 3, 6, 0, 0).getTime();
+  const { ctx, save, resolveAll } = setup({ now: sixAm, keys: { vc: 'k' } });
+  save('Visual Crossing', 8 * 60, { days: [{ datetime: '2026-12-02' }, { datetime: '2026-12-03' }, { datetime: '2026-12-04' }] });
+  const done = ctx.fetchForecastData(false, false);
+  await settle();
+  resolveAll();
+  await done;
+  const vc = ctx.cachedSources.find(s => s.source === 'Visual Crossing');
+  assert.ok(vc, 'Visual Crossing kept from its 8 h old copy');
+  assert.deepEqual(vc.raw.days.map(d => d.datetime), ['2026-12-03', '2026-12-04']);
+});
+
+test('an NWS warning is re-checked against its end time every minute without a new request', () => {
+  assert.match(html, /setInterval\(renderNwsAlerts,60000\)/);
+  const { ctx } = setup();
+  ctx.nwsAlerts = [];
+  vm.runInContext("nwsAlerts=[{event:'Wind Advisory',severity:'Moderate',ends:new Date(Date.now()-60000).toISOString()}]", ctx);
+  ctx.renderNwsAlerts();
+  assert.equal(ctx.alertsEl.innerHTML, '');
+});
