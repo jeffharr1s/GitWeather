@@ -3358,6 +3358,9 @@ async function fetchForecastData(includeVC=true,useSaved=false){
   log('ok','Dashboard',`Forecast cached: ${sources.length} sources at ${forecastTime}`);
   return true;
 }
+// Section Refresh buttons redraw only if the location is unchanged since they started: a location
+// change draws the new place itself (changeLocation), so an old-location refresh must not redraw over it.
+async function fetchForecastHere(){const at=`${userLat},${userLon}`;await fetchForecastData();return at===`${userLat},${userLon}`}
 // --- end forecast loading ---
 // Historical is expensive (extra VC calls) and doesn't change intraday, so it's persisted across page
 // loads in localStorage and only force-refetched when stale (12hr+) or the user clicks Refresh manually.
@@ -3392,38 +3395,38 @@ function spinBtn(id){const b=document.getElementById(id);if(b){b.classList.add('
 
 async function refreshCurrent(){
   const done=spinBtn('ref-current');
-  clearErrors();await fetchForecastData();
-  if(cachedCon)renderMetrics();done();
+  clearErrors();const here=await fetchForecastHere();
+  if(here&&cachedCon)renderMetrics();done();
 }
 async function refreshPrecip(){
   const done=spinBtn('ref-precip');
-  clearErrors();await fetchForecastData();
-  if(cachedCon)renderPrecipChart();done();
+  clearErrors();const here=await fetchForecastHere();
+  if(here&&cachedCon)renderPrecipChart();done();
 }
 async function refreshWind(){
   const done=spinBtn('ref-wind');
-  clearErrors();await fetchForecastData();
-  if(cachedCon)renderWindChart();done();
+  clearErrors();const here=await fetchForecastHere();
+  if(here&&cachedCon)renderWindChart();done();
 }
 async function refreshTemp(){
   const done=spinBtn('ref-temp');
-  clearErrors();await fetchForecastData();
-  if(cachedCon)renderTempChart();done();
+  clearErrors();const here=await fetchForecastHere();
+  if(here&&cachedCon)renderTempChart();done();
 }
 async function refreshOutlook(){
   const done=spinBtn('ref-outlook');
-  clearErrors();await fetchForecastData();
-  if(cachedCon)renderOutlook();done();
+  clearErrors();const here=await fetchForecastHere();
+  if(here&&cachedCon)renderOutlook();done();
 }
 async function refreshDailyCharts(){
   const done=spinBtn('ref-daily');
-  clearErrors();await fetchForecastData();
-  if(cachedCon)renderDailyCharts();done();
+  clearErrors();const here=await fetchForecastHere();
+  if(here&&cachedCon)renderDailyCharts();done();
 }
 async function refreshExtended(){
   const done=spinBtn('ref-extended');
-  clearErrors();await fetchForecastData();
-  if(cachedSources.length)renderExtendedSection();done();
+  clearErrors();const here=await fetchForecastHere();
+  if(here&&cachedSources.length)renderExtendedSection();done();
 }
 async function refreshHistorical(){
   const done=spinBtn('ref-hist');
@@ -3448,8 +3451,8 @@ async function refreshAll(){
   clearErrors();
   try{
     cachedAqiForecast=null; // invalidate so the AQI modal re-fetches fresh next time it's opened
-    await fetchForecastData();
-    if(cachedCon){
+    const here=await fetchForecastHere();
+    if(here&&cachedCon){
       renderMetrics();renderPrecipChart();renderWindChart();renderTempChart();
       renderOutlook();renderDailyCharts();renderExtendedSection();
     }

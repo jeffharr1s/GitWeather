@@ -45,7 +45,8 @@ browser load shows every section and no console errors. Third round: a late answ
 is not saved (one slot per source), changing location also drops the in-memory Visual Crossing copy,
 and the banner memo lives on its element. 119/119. Fourth round: a late answer for an old location is
 dropped before normalizing (Open-Meteo also sets UV/cloud), a discarded load returns false so
-auto-refresh skips its redraw, and only the newest warnings check may change the banner. 121/121.
+auto-refresh skips its redraw, and only the newest warnings check may change the banner. 121/121. Fifth round: section Refresh buttons and
+Refresh all skip their forecast redraw if the location changed while loading (fetchForecastHere). 122/122.
 **Next action:** PR review, then merge on the user's approval, production check, tag v1.10.0.
 
 ## Previous milestone: v1.9.0 Open-Meteo load control

@@ -428,3 +428,17 @@ test('only the newest warnings check may change the banner', async () => {
   resolvers[0](answer(null)); await first; // older check arrives late with none
   assert.match(ctx.alertsEl.innerHTML, /Red Flag Warning/);
 });
+
+test('section Refresh buttons skip their redraw when the location changed while loading', async () => {
+  const { ctx } = setup();
+  ctx.fetchForecastData = async () => true;
+  assert.equal(await ctx.fetchForecastHere(), true);
+  ctx.fetchForecastData = async () => { ctx.userLat = '40.0'; return true; }; // ZIP changed mid-refresh
+  assert.equal(await ctx.fetchForecastHere(), false);
+  // every forecast redraw in the Refresh handlers is gated on it
+  const handlers = html.slice(html.indexOf('// --- PER-SECTION REFRESH FUNCTIONS ---'), html.indexOf('async function refreshHistorical('));
+  assert.equal((handlers.match(/await fetchForecastData\(/g) || []).length, 0);
+  assert.equal((handlers.match(/const here=await fetchForecastHere\(\);\n  if\(here&&/g) || []).length, 7);
+  const all = html.slice(html.indexOf('async function refreshAll('), html.indexOf("log('ok','Dashboard','Refresh all"));
+  assert.match(all, /const here=await fetchForecastHere\(\);\n    if\(here&&cachedCon\)/);
+});
