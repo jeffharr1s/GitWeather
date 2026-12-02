@@ -83,6 +83,27 @@ test('429s pause all Open-Meteo calls: briefly for the minute limit, long for da
   }
 });
 
+test('a 200 with an unreadable body pauses Open-Meteo and is not cached', async () => {
+  const { context, calls } = setup();
+  context.response = () => ({ ok: true, json: async () => { throw new SyntaxError('Unexpected token <'); } });
+  await assert.rejects(context.fetchOmGrid('https://api.open-meteo.com/grid', 48), /Unexpected token/);
+  assert.equal(context.cooldowns[0].status, 0);
+  context.response = () => ({ ok: true, json: async () => [{ ok: 1 }] });
+  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
+  assert.equal(calls.length, 2);
+});
+
+test('a request is cached under the UTC date it started on', async () => {
+  const { context, calls, advance } = setup();
+  const msToMidnight = 86400000 - (1_800_000_000_000 % 86400000);
+  advance(msToMidnight - 1);
+  context.fetch = async url => { calls.push(url); advance(5); return context.response(); };
+  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48); // starts 23:59:59.999, ends after midnight
+  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48); // new UTC day: fetches its own copy
+  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48); // reuses the new day's copy
+  assert.equal(calls.length, 2);
+});
+
 test('timeouts and network errors pause Open-Meteo too', async () => {
   const { context } = setup();
   context.fetch = async () => { throw new Error('The operation was aborted due to timeout'); };

@@ -2094,17 +2094,19 @@ async function omFailed(res){
 // Grid requests use forecast_days counted from UTC midnight, so a response cached just before midnight
 // is a day short just after it. Keying the cache by UTC date forces a refetch across that boundary.
 async function fetchOmGrid(url,cost){
-  const key=new Date(Date.now()).toISOString().slice(0,10)+' '+url,hit=omGridCache.get(key);
-  if(hit&&Date.now()-hit.ts<OM_GRID_TTL_MS)return hit.data;
+  const now=Date.now(),key=new Date(now).toISOString().slice(0,10)+' '+url,hit=omGridCache.get(key);
+  if(hit&&now-hit.ts<OM_GRID_TTL_MS)return hit.data;
   if(isOnCooldown('Open-Meteo'))throw new Error('Open-Meteo paused: '+cooldownReason('Open-Meteo'));
   recordApiUsage('Open-Meteo',cost);
   let res;
   try{res=await fetch(url,{signal:AbortSignal.timeout(OM_TIMEOUT_MS)})}
   catch(e){setCooldown('Open-Meteo',0);throw e}
   if(!res.ok)await omFailed(res);
-  let d=await res.json();if(!Array.isArray(d))d=[d];
+  // A 200 with a broken body (HTML error page, truncated JSON) pauses like any other failure.
+  let d;try{d=await res.json()}catch(e){setCooldown('Open-Meteo',0);throw e}
+  if(!Array.isArray(d))d=[d];
   if(omGridCache.size>=8)omGridCache.clear();
-  omGridCache.set(key,{ts:Date.now(),data:d});
+  omGridCache.set(key,{ts:now,data:d});
   return d;
 }
 // --- end Open-Meteo load control ---
