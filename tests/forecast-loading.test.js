@@ -399,3 +399,32 @@ test('the banner memo is per element, so a replaced element is filled in again',
   ctx.renderNwsAlerts();
   assert.match(ctx.alertsEl.innerHTML, /Wind Advisory/);
 });
+
+test('a load discarded by a location change reports failure even with an old forecast in memory', async () => {
+  const { ctx, pending, resolveAll } = setup({ keys: {} });
+  ctx.cachedCon = { old: true };
+  let normCalls = 0;
+  const realNorm = ctx.normOM;
+  ctx.normOM = raw => { normCalls++; return realNorm(raw); };
+  vm.runInContext('lastForecastFetchTs=0', ctx);
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  ctx.userLat = '40.0';
+  pending['Open-Meteo'].res({ om: 'old place' });
+  resolveAll();
+  assert.equal(await done, false); // auto-refresh then skips its redraw
+  assert.deepEqual(ctx.cachedCon, { old: true });
+  assert.equal(normCalls, 0); // late answer never normalized (Open-Meteo's sets UV/cloud)
+});
+
+test('only the newest warnings check may change the banner', async () => {
+  const { ctx } = setup();
+  const answer = ev => ({ ok: true, json: async () => ({ features: ev ? [{ properties: { event: ev, severity: 'Moderate', status: 'Actual', messageType: 'Alert' } }] : [] }) });
+  const resolvers = [];
+  ctx.fetch = () => new Promise(r => resolvers.push(r));
+  const first = ctx.loadNwsAlerts();
+  const second = ctx.loadNwsAlerts();
+  resolvers[1](answer('Red Flag Warning')); await second; // newer check: a new warning
+  resolvers[0](answer(null)); await first; // older check arrives late with none
+  assert.match(ctx.alertsEl.innerHTML, /Red Flag Warning/);
+});

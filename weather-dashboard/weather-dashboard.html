@@ -3231,9 +3231,11 @@ async function loadSource(source,{useSaved,fetchRaw,norm,onFail,trim=x=>x}){
   }
   try{
     const raw=await fetchRaw();if(raw==null)return null;
+    // A late answer for a location no longer selected is dropped before anything uses it: normalizers
+    // also set shared values (Open-Meteo's UV/cloud), and each source has one saved slot.
+    if(lat!==userLat||lon!==userLon)return null;
     const s=norm(raw);log('ok',source,'OK');
-    // Each source has one saved slot: a late answer for a location no longer selected must not replace the new one's copy.
-    if(lat===userLat&&lon===userLon)saveSource(source,trim(raw),Date.now(),lat,lon);
+    saveSource(source,trim(raw),Date.now(),lat,lon);
     return{s,ts:Date.now(),live:true};
   }catch(e){onFail(e);return null}
 }
@@ -3241,7 +3243,7 @@ function timeLabel(t){return new Date(t).toLocaleTimeString('en-US',{hour:'numer
 
 // Official NWS watches, warnings and advisories for this point (free, no key).
 const NWS_SEVERITY_RANK={Extreme:0,Severe:1,Moderate:2,Minor:3};
-let nwsAlerts=[],nwsAlertsFor='';
+let nwsAlerts=[],nwsAlertsFor='',nwsCheckSeq=0;
 function nwsAlertLive(p,now=Date.now()){const end=Date.parse(p.ends||p.expires||'');return !Number.isFinite(end)||end>now}
 function pickNwsAlerts(json,now=Date.now()){
   const seen=new Set();
@@ -3274,16 +3276,16 @@ function renderNwsAlerts(){
   el.querySelectorAll('.alert-banner.nws').forEach(b=>{const d=b.querySelector('details');if(d&&open.has(b.dataset.event))d.open=true});
 }
 async function loadNwsAlerts(){
-  const at=`${userLat},${userLon}`;
+  const at=`${userLat},${userLon}`,seq=++nwsCheckSeq; // only the newest check may change the banner
   try{
     const r=await fetchWithTimeout(`https://api.weather.gov/alerts/active?point=${at}`,{headers:{Accept:'application/geo+json'}});
     if(!r.ok)throw new Error(`HTTP ${r.status}`);
     const picked=pickNwsAlerts(await r.json());
-    if(at!==`${userLat},${userLon}`)return; // location changed meanwhile; its own check will render
+    if(seq!==nwsCheckSeq||at!==`${userLat},${userLon}`)return; // a newer check (or location) took over
     nwsAlerts=picked;nwsAlertsFor=at;
     log('ok','NWS alerts',nwsAlerts.length?`${nwsAlerts.length} active: ${nwsAlerts.map(a=>a.event).join(', ')}`:'None active');
   }catch(e){
-    if(at!==`${userLat},${userLon}`)return;
+    if(seq!==nwsCheckSeq||at!==`${userLat},${userLon}`)return;
     // Keep the last result only if it was for this location; never show another place's warnings.
     if(nwsAlertsFor!==at){nwsAlerts=[];nwsAlertsFor=at}
     log('info','NWS alerts',`Could not check for warnings (${e.message}); ${nwsAlerts.length?'keeping the last result':'none shown'}.`);
@@ -3332,7 +3334,7 @@ async function fetchForecastData(includeVC=true,useSaved=false){
   ];
   const aqiJob=keys.owm&&!isOnCooldown('OpenWeatherMap')?fetchAQI(userLat,userLon,keys.owm).catch(()=>null):null;
   const [results,aqi]=await Promise.all([Promise.all(jobs),aqiJob,loadNwsAlerts()]);
-  if(at!==`${userLat},${userLon}`){log('info','Dashboard','Location changed while loading; discarded the answers for the old location.');return !!cachedCon}
+  if(at!==`${userLat},${userLon}`){log('info','Dashboard','Location changed while loading; discarded the answers for the old location.');return false} // callers must not redraw the old forecast
   const got=results.filter(Boolean);
   // Live successes clear an earlier cooldown (Open-Meteo's shared pause is left to its own timer).
   got.forEach(r=>{if(r.live&&r.s.source!=='Open-Meteo')delete apiCooldown[r.s.source]});
