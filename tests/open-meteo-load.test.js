@@ -50,6 +50,22 @@ test('grid responses are reused for 29 minutes, then fetched again and counted o
   assert.equal(context.usage, 96);
 });
 
+test('a grid cached before UTC midnight is fetched again after it', async () => {
+  const { context, calls, advance } = setup();
+  const msToMidnight = 86400000 - (1_800_000_000_000 % 86400000);
+  advance(msToMidnight - 10 * 60000); // 23:50 UTC
+  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
+  advance(20 * 60000); // 00:10 UTC, still inside the reuse window
+  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
+  assert.equal(calls.length, 2);
+});
+
+test('returning to the tab reloads active grids in every radar mode', () => {
+  const handler = between("document.addEventListener('visibilitychange'", 'function resetRadar(');
+  assert.match(handler, /if\(framesStale\)refreshRadarFrames\(\);/);
+  assert.match(handler, /if\(!\(framesStale&&radarActive\.has\('precipitation_new'\)\)\)\{if\(rainFc\)loadRainFcGrid\(rainFc\);if\(windField\)loadWindGrid\(windField\)\}/);
+});
+
 test('a paused Open-Meteo sends no request and says why', async () => {
   const { context, calls } = setup();
   context.paused = true;

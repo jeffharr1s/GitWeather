@@ -21,7 +21,7 @@ shows real Open-Meteo usage. Supersedes PR 22 (its three commits are included).
 only, ≈ 7,100/day worst case in Monitor mode left on 24 h (all layers, its 10-minute Refresh all, archive),
 was ≈ 31,000+; a burst of pans costs one grid; layer toggles and Refresh all reuse the cache; a
 paused Open-Meteo sends no requests and every affected card names the reason and retry time.
-**Validation (repo root, 2026-12-01):** `node --test tests/*.test.js` 81/81 pass (9 new in
+**Validation (repo root, 2026-12-01):** `node --test tests/*.test.js` 83/83 pass (11 new in
 `tests/open-meteo-load.test.js`); both inline scripts compile with `vm.Script`; `git diff --check`
 clean. Browser (local server): page load sent 5 Open-Meteo requests costing 323 (incl. 261 for the
 uncached archive); 5 quick pans → 1 grid; wind on → 1 grid; wind off/on, radar-frame refresh and

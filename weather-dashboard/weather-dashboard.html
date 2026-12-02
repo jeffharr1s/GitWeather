@@ -2091,8 +2091,10 @@ async function omFailed(res){
   setCooldown('Open-Meteo',res.status,res.status===429&&/minute/i.test(reason)?2:undefined);
   throw new Error(`HTTP ${res.status}${reason?' — '+reason:''}`);
 }
+// Grid requests use forecast_days counted from UTC midnight, so a response cached just before midnight
+// is a day short just after it. Keying the cache by UTC date forces a refetch across that boundary.
 async function fetchOmGrid(url,cost){
-  const hit=omGridCache.get(url);
+  const key=new Date(Date.now()).toISOString().slice(0,10)+' '+url,hit=omGridCache.get(key);
   if(hit&&Date.now()-hit.ts<OM_GRID_TTL_MS)return hit.data;
   if(isOnCooldown('Open-Meteo'))throw new Error('Open-Meteo paused: '+cooldownReason('Open-Meteo'));
   recordApiUsage('Open-Meteo',cost);
@@ -2102,7 +2104,7 @@ async function fetchOmGrid(url,cost){
   if(!res.ok)await omFailed(res);
   let d=await res.json();if(!Array.isArray(d))d=[d];
   if(omGridCache.size>=8)omGridCache.clear();
-  omGridCache.set(url,{ts:Date.now(),data:d});
+  omGridCache.set(key,{ts:Date.now(),data:d});
   return d;
 }
 // --- end Open-Meteo load control ---
@@ -2456,8 +2458,11 @@ async function refreshRadarFrames(){
 // stale radar frames are re-pulled, and the grids reload, from cache when they are still fresh.
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden||!radarMap)return;
-  if(Date.now()-lastRadarFramesTs>=600000)refreshRadarFrames();
-  else{if(rainFc)loadRainFcGrid(rainFc);if(windField)loadWindGrid(windField)}
+  const framesStale=Date.now()-lastRadarFramesTs>=600000;
+  if(framesStale)refreshRadarFrames();
+  // A frame refresh only restarts (and so reloads) the grids in the default Rain mode; Wind-only and
+  // Rain 48h reload here. Cache hits cost nothing; stale grids are fetched once.
+  if(!(framesStale&&radarActive.has('precipitation_new'))){if(rainFc)loadRainFcGrid(rainFc);if(windField)loadWindGrid(windField)}
 });
 function resetRadar(){if(radarMap)radarMap.setView([userLat,userLon],9,{animate:true})}
 // Re-measure the map after its container changes size; the wind canvas re-fits via the map's own
