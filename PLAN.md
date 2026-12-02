@@ -52,11 +52,14 @@ cards), and a live success clears its provider pause on arrival again, not after
 **Released (2026-12-02):** PR 32 merged as `fcf28af` (124/124 tests on its head `564310b` before merging); Vercel production deploy of
 `fcf28af`: `success` at 2026-12-02T09:49:25Z. Live page shows `APP_VERSION='1.10.0'`, SHA-256 identical to `main`'s
 file; `/HANDOFF.md`, `/PROJECT.md`, `/PLAN.md`, `/AGENTS.md`, `/README.md`, `/tests/*` and `/weather-dashboard/watcher/*`
-return 404. In Chrome with the user's keys: OpenWeatherMap, Tomorrow.io, Open-Meteo and NWS requests started within
-4 ms of each other; Visual Crossing was skipped by its daily cap (768/1000 already used that day, before saved copies
+return 404. In Chrome with the user's keys: Tomorrow.io and the two NWS requests (points and alerts) started within
+4 ms of each other (other request URLs were hidden by the browser tool; the automated tests cover all sources starting in parallel); Visual Crossing was skipped by its daily cap (768/1000 already used that day, before saved copies
 existed); a reload sent no forecast requests (all 4 from saved copies, 14 charts, no errors). Annotated tag `v1.10.0`
 pushed at `fcf28af`.
-**Next action:** none for this milestone. Pick the next item from BACKLOG.md with the user.
+**Follow-up check (2026-12-02, 06:19 PST, live page in Chrome):** OpenWeatherMap forecast request OK; Temp and Clouds radar
+layers each loaded 14 of 14 tiles with no errors (HTTP 200, `image/png`). Visual Crossing was still skipped by its
+daily cap (768/1000), so reuse of its saved copy is not yet checked live (automated tests only).
+**Next action:** on 2026-12-03 or later, check Visual Crossing's saved copy live (see BACKLOG.md).
 
 ## Previous milestone: v1.9.0 Open-Meteo load control
 

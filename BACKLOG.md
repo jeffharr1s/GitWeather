@@ -4,7 +4,8 @@ Deferred ideas, labeled per the MVP rule. Not scheduled until moved into PLAN.md
 
 ## Later
 
-- **Fix or drop OpenWeatherMap**: PR 22 reported HTTP 401 (key not active/invalid). On 2026-12-02 the live page's first load made a live OpenWeatherMap request that succeeded (it joined the forecast and its copy was saved), so the key looks accepted again; confirm over a few days before closing. Small.
+- **Check Visual Crossing's saved copy live**: on 2026-12-02 it was skipped by its daily cap (768/1000) and had no saved copy. On a later local day, open the page once, reload, and look for Visual Crossing's "no request sent" line in the debug log. Don't reset the usage counter to force it. Small.
+- **Close out OpenWeatherMap (was HTTP 401 in PR 22)**: no code change was made, but on 2026-12-02 the forecast and the Temp and Clouds radar layers all worked on the live page (HTTP 200). Keep it; close if it still works after a few days. Small.
 - **Say when the NWS warnings check failed**: today a failed check and "no warnings" both show nothing. A small "couldn't check NWS warnings" note would tell them apart (CodeRabbit, PR 32). Small.
 - **NWS warnings in Telegram**: have the watcher send new NWS warnings for the location (same `alerts/active?point=` call the page uses). Small; reuses the watcher.
 - **Cache Open-Meteo on Vercel**: a serverless function with edge caching so all devices share one copy. Only if v1.9.0's load control isn't enough. Medium.
