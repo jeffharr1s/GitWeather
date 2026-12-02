@@ -1,6 +1,6 @@
 # PLAN.md
 
-## Active milestone: v1.11.0 Popup chart ranges
+## Latest milestone (released): v1.11.0 Popup chart ranges
 
 **Outcome:** every Current conditions popup with a chart (temperature, rain, wind, humidity, air quality, UV)
 opens on 1 day, with 2 days and Week buttons. A note names sources whose hourly data ends before the range.
@@ -9,12 +9,20 @@ opens on 1 day, with 2 days and Week buttons. A note names sources whose hourly 
 | Task | State |
 | --- | --- |
 | Range buttons, coverage note, tests, browser check | done |
-| PR review, merge on the user's approval, production check, tag v1.11.0 | in_progress |
+| PR review, merge on the user's approval | done |
+| Production check, tag v1.11.0 | done |
 
 **Validation (repo root, 2026-12-02):** `node --test tests/*.test.js` 131/131 (7 new in `tests/detail-range.test.js`).
 Browser (local server, no keys): temperature, rain, wind, humidity 24/48/156 hours; UV 24/48/168; air quality 24/48/96
 (sample data); each reopens on 1 day; no console errors.
-**Next action:** PR review, then merge on the user's approval.
+**Released (2026-12-02):** PR 35 merged as `b3d53fb` (131/131 tests on its head `62952f7` before merging). The Vercel
+deploy started late, during a GitHub webhook-delay incident (likely cause): production `success` at 2026-12-02T18:19:17Z.
+Live page shows `APP_VERSION='1.11.0'`, SHA-256 identical to `main`'s file; the private paths (`/HANDOFF.md`, `/PROJECT.md`,
+`/PLAN.md`, `/AGENTS.md`, `/README.md`, `/BACKLOG.md`, a test file, a watcher file) return 404. In Chrome with the
+user's keys (OpenWeatherMap, Tomorrow.io, Open-Meteo, NOAA/NWS): temperature, rain, wind and humidity show 24/48/156
+hours with the early-end note; air quality 24/48/96 (note on Week); UV 24/48/168; each reopens on 1 day; no console
+errors. Annotated tag `v1.11.0` pushed at `b3d53fb`.
+**Next action:** on 2026-12-03 or later, check Visual Crossing's saved copy live (see BACKLOG.md).
 
 ## Previous milestone (released): v1.10.0 Faster loading and NWS warnings
 
