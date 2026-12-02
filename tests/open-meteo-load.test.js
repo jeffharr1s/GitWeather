@@ -191,3 +191,27 @@ test('Big forces Open-Meteo timeouts and unreadable bodies start the shared paus
   assert.deepEqual(await run('https://marine-api.open-meteo.com/v1/marine', badJson), [0]);
   assert.deepEqual(await run('https://services.swpc.noaa.gov/x.json', timeout), []);
 });
+
+test('debug log escapes provider error text', () => {
+  const el = { innerHTML: '', scrollTop: 0, scrollHeight: 0 };
+  const context = { debugLog: [], errorCount: 0, document: { getElementById: id => (id === 'debugLog' ? el : null) } };
+  vm.createContext(context);
+  vm.runInContext(html.match(/function log\(level,source,msg,detail\)\{[\s\S]*?\n\}\n/)[0], context);
+  context.log('err', 'Open-Meteo', 'Grid fetch failed', 'HTTP 429 — <img src=x onerror=alert(1)>');
+  assert.doesNotMatch(el.innerHTML, /<img/);
+  assert.match(el.innerHTML, /&lt;img src=x onerror=alert\(1\)&gt;/);
+});
+
+test('a pause set seconds later by a shorter failure keeps the longer expiry', () => {
+  let now = 1_800_000_000_000;
+  const context = { Date: class extends Date { static now() { return now; } }, apiCooldown: {}, API_LIMITS: { 'Open-Meteo': { cooldownMin: 5, note: '' } }, log() {}, renderSourceNotice() {} };
+  vm.createContext(context);
+  vm.runInContext(between('function setCooldown(', 'function isOnCooldown('), context);
+  context.setCooldown('Open-Meteo', 429); // daily limit: 60 min
+  const daily = context.apiCooldown['Open-Meteo'].until;
+  now += 5000;
+  context.setCooldown('Open-Meteo', 0); // timeout 5 s later: 5 min
+  assert.equal(context.apiCooldown['Open-Meteo'].until, daily);
+  context.setCooldown('Open-Meteo', 429, 2); // per-minute limit: 2 min
+  assert.equal(context.apiCooldown['Open-Meteo'].until, daily);
+});

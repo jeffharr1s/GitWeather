@@ -435,7 +435,9 @@ function log(level,source,msg,detail){
   const el=document.getElementById('debugLog');
   if(el){
     const cls=level==='ok'?'log-ok':level==='err'?'log-err':'log-info';
-    el.innerHTML+=`<div class="log-entry ${cls}">[${ts}] <strong>${source}</strong>: ${msg}${detail?' — '+detail:''}</div>`;
+    // Messages and details can carry provider error text (e.g. Open-Meteo's "reason"), so escape them.
+    const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    el.innerHTML+=`<div class="log-entry ${cls}">[${ts}] <strong>${esc(source)}</strong>: ${esc(msg)}${detail?' — '+esc(detail):''}</div>`;
     el.scrollTop=el.scrollHeight;
   }
   if(level==='err'){
