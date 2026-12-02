@@ -7,6 +7,11 @@ Details on how it's built, the check commands and deployment are in [PROJECT.md]
 - API keys: enter them in the page's **Settings**. They're saved in that browser only.
 - Forecast sources: Open-Meteo and NOAA/NWS work without keys; Visual Crossing, OpenWeatherMap, and Tomorrow.io remain optional keyed sources.
 - Rain chart: probability lines overlay blue bars for expected inches per hour; at the base scale, 0.1 in lines up with 10%.
+- Official NWS watches, warnings and advisories for your location show as red (severe) or amber banners at
+  the top, with the end time, a Details toggle and a link to weather.gov.
+- Reloading within 30 minutes reuses the forecast already downloaded (Visual Crossing: 3 hours), so reloads
+  are fast and don't use up the free allowances. The section Refresh buttons still fetch
+  fresh data, except Visual Crossing, which is fetched at most once every 3 hours.
 - A yellow line under the top banner (e.g. "Open-Meteo limit reached, retrying at 2:05 PM") means a free
   source is paused. The rest of the page keeps working; it clears by itself. The usage panel
   shows how much of each source's daily allowance is used (open Settings, then look under Today's API usage).

@@ -1,0 +1,248 @@
+// Behavior tests for v1.10.0 forecast loading: parallel source requests, saved copies across
+// reloads, the Visual Crossing fallback, and the NWS warnings banner. Runs the real block from the
+// dashboard (between its FORECAST LOADING markers) in a vm context with stubbed providers.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'weather-dashboard', 'weather-dashboard.html'), 'utf8');
+const start = html.indexOf('// --- FORECAST LOADING');
+const end = html.indexOf('// --- end forecast loading ---', start);
+assert.ok(start >= 0 && end > start, 'could not find the forecast loading block');
+const block = html.slice(start, end);
+
+const NOON = new Date(2026, 11, 2, 12, 0, 0).getTime(); // local noon, far from midnight
+const MIN = 60000;
+const SOURCES = ['Visual Crossing', 'OpenWeatherMap', 'Tomorrow.io', 'Open-Meteo', 'NOAA/NWS'];
+
+function fixedDate(now) {
+  return class extends Date {
+    constructor(...a) { if (a.length) super(...a); else super(now); }
+    static now() { return now; }
+  };
+}
+
+function makeStorage(throwOnSet = false) {
+  const m = new Map();
+  return {
+    map: m,
+    getItem: k => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { if (throwOnSet) throw new Error('QuotaExceededError'); m.set(k, String(v)); },
+  };
+}
+
+// Builds a context where every provider fetcher is recorded and resolves on demand.
+function setup({ now = NOON, keys = { vc: 'k', owm: 'k', tio: 'k' }, cooldowns = {}, throwOnSet = false } = {}) {
+  const started = [];
+  const pending = {};
+  const ctx = {
+    Date: fixedDate(now), Math, JSON, String, Number, Set, Map, Promise, Array, Object, isNaN,
+    localStorage: makeStorage(throwOnSet),
+    AbortSignal: { timeout: ms => ({ timeoutMs: ms }) },
+    fetch: (url, opts) => { started.push('alerts'); ctx.lastFetch = { url, opts }; return Promise.resolve({ ok: true, json: async () => ctx.alertsJson }); },
+    alertsJson: { features: [] },
+    userLat: '33.8', userLon: '-117.8',
+    logs: [], log: (lvl, src, msg) => ctx.logs.push(`${lvl} ${src}: ${msg}`),
+    getKeys: () => keys,
+    apiCooldown: { ...cooldowns },
+    isOnCooldown: s => !!ctx.apiCooldown[s],
+    checkUsageBudget: () => true,
+    PROVIDER_COST: { vc: { perCycle: 360 }, owm: { perCycle: 3 }, tio: { perCycle: 1 } },
+    cooldownCalls: [], setCooldown: (s, st) => ctx.cooldownCalls.push([s, st]),
+    extractHttpStatus: m => { const x = /HTTP (\d+)/.exec(m); return x ? +x[1] : 0; },
+    cachedSources: [], cachedCon: null, cachedAqi: null, forecastTime: '',
+    consensus: s => ({ n: s.length }), ts: () => 'now',
+    fetchAQI: async () => ({ aqi: 1 }),
+    document: { getElementById: () => ctx.alertsEl }, alertsEl: { innerHTML: '' },
+  };
+  const fetcher = name => () => { started.push(name); return new Promise((res, rej) => { pending[name] = { res, rej }; }); };
+  Object.assign(ctx, {
+    fetchVC: fetcher('Visual Crossing'), fetchOWM: fetcher('OpenWeatherMap'), fetchTIO: fetcher('Tomorrow.io'),
+    fetchOM: fetcher('Open-Meteo'), fetchNWS: fetcher('NOAA/NWS'),
+  });
+  for (const [fn, src] of [['normVC', 'Visual Crossing'], ['normOWM', 'OpenWeatherMap'], ['normTIO', 'Tomorrow.io'], ['normOM', 'Open-Meteo'], ['normNWS', 'NOAA/NWS']]) {
+    ctx[fn] = raw => ({ source: src, raw });
+  }
+  vm.createContext(ctx);
+  vm.runInContext(block, ctx);
+  const save = (source, ageMin, data = { saved: source }, extra = {}) =>
+    ctx.localStorage.setItem(ctx.srcSavedKey(source), JSON.stringify({ ts: now - ageMin * MIN, lat: ctx.userLat, lon: ctx.userLon, data, ...extra }));
+  const resolveAll = () => { for (const n of Object.keys(pending)) pending[n].res({ live: n }); };
+  return { ctx, started, pending, save, resolveAll };
+}
+const settle = () => new Promise(r => setImmediate(r));
+const names = ctx => ctx.cachedSources.map(s => s.source).sort();
+
+test('every request gets a 10 s time limit and keeps its own options', () => {
+  const { ctx } = setup();
+  ctx.fetchWithTimeout('https://x', { headers: { A: 1 } });
+  assert.equal(ctx.lastFetch.opts.signal.timeoutMs, 10000);
+  assert.deepEqual(ctx.lastFetch.opts.headers, { A: 1 });
+});
+
+test('all five sources and the warnings check start before any of them answers', async () => {
+  const { ctx, started, resolveAll } = setup();
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  assert.deepEqual([...started].sort(), ['NOAA/NWS', 'Open-Meteo', 'OpenWeatherMap', 'Tomorrow.io', 'Visual Crossing', 'alerts']);
+  resolveAll();
+  assert.equal(await done, true);
+  assert.deepEqual(names(ctx), [...SOURCES].sort());
+  assert.equal(ctx.forecastTime, 'now');
+});
+
+test('a source that fails or times out is dropped while the others still load', async () => {
+  const { ctx, pending, resolveAll } = setup();
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  pending['OpenWeatherMap'].rej(new Error('The operation was aborted due to timeout'));
+  pending['NOAA/NWS'].rej(new Error('HTTP 503'));
+  delete pending['OpenWeatherMap']; delete pending['NOAA/NWS'];
+  resolveAll();
+  assert.equal(await done, true);
+  assert.deepEqual(names(ctx), ['Open-Meteo', 'Tomorrow.io', 'Visual Crossing']);
+  assert.deepEqual(ctx.cooldownCalls, [['OpenWeatherMap', 500], ['NOAA/NWS', 0]]);
+});
+
+test('a page load with fresh saved copies sends no forecast requests', async () => {
+  const { ctx, started, save } = setup();
+  SOURCES.forEach(s => save(s, 10));
+  assert.equal(await ctx.fetchForecastData(true, true), true);
+  assert.deepEqual(started, ['alerts']); // only the warnings check goes out
+  assert.deepEqual(names(ctx), [...SOURCES].sort());
+  assert.match(ctx.forecastTime, /^data from /);
+});
+
+test('copies past their limit are fetched again (30 min; Visual Crossing 3 h)', async () => {
+  const { ctx, started, save, resolveAll } = setup();
+  save('Open-Meteo', 31); save('NOAA/NWS', 29); save('Visual Crossing', 170); save('Tomorrow.io', 45);
+  const done = ctx.fetchForecastData(true, true);
+  await settle();
+  assert.deepEqual([...started].sort(), ['Open-Meteo', 'OpenWeatherMap', 'Tomorrow.io', 'alerts']);
+  resolveAll();
+  await done;
+  assert.deepEqual(names(ctx), [...SOURCES].sort());
+});
+
+test('a manual Refresh fetches every source again except a Visual Crossing copy under 3 h', async () => {
+  const { ctx, started, save, resolveAll } = setup();
+  SOURCES.forEach(s => save(s, 10));
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  assert.ok(!started.includes('Visual Crossing'));
+  assert.deepEqual([...started].sort(), ['NOAA/NWS', 'Open-Meteo', 'OpenWeatherMap', 'Tomorrow.io', 'alerts']);
+  resolveAll();
+  await done;
+  assert.equal(ctx.cachedSources.find(s => s.source === 'Visual Crossing').raw.saved, 'Visual Crossing');
+});
+
+test('live answers are saved for the next load (NWS trimmed to its rain amounts)', async () => {
+  const { ctx, pending } = setup({ keys: {} });
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  pending['Open-Meteo'].res({ hourly: [1] });
+  pending['NOAA/NWS'].res({ hourly: { p: 1 }, grid: { properties: { quantitativePrecipitation: { values: [2] }, temperature: { big: 1 } } } });
+  await done;
+  const nws = JSON.parse(ctx.localStorage.getItem(ctx.srcSavedKey('NOAA/NWS')));
+  assert.deepEqual(nws.data, { hourly: { p: 1 }, grid: { properties: { quantitativePrecipitation: { values: [2] } } } });
+  assert.equal(nws.lat, '33.8');
+  assert.deepEqual(JSON.parse(ctx.localStorage.getItem(ctx.srcSavedKey('Open-Meteo'))).data, { hourly: [1] });
+});
+
+test('saved copies are ignored for another location, a previous day, the future or bad data', () => {
+  const { ctx, save } = setup();
+  save('Open-Meteo', 5, { a: 1 }, { lat: '40.0' });
+  assert.equal(ctx.loadSavedSource('Open-Meteo', 30), null);
+  save('Open-Meteo', 5);
+  assert.ok(ctx.loadSavedSource('Open-Meteo', 30));
+  const tomorrowMorning = new Date(2026, 11, 3, 0, 5).getTime();
+  save('Tomorrow.io', 0);
+  assert.equal(ctx.loadSavedSource('Tomorrow.io', 24 * 60, tomorrowMorning), null); // crossed midnight
+  save('NOAA/NWS', -5); // saved "in the future" (clock changed)
+  assert.equal(ctx.loadSavedSource('NOAA/NWS', 30), null);
+  ctx.localStorage.setItem(ctx.srcSavedKey('OpenWeatherMap'), '{broken');
+  assert.equal(ctx.loadSavedSource('OpenWeatherMap', 30), null);
+});
+
+test('a full browser storage only logs; the forecast still loads', async () => {
+  const { ctx, resolveAll } = setup({ keys: {}, throwOnSet: true });
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  resolveAll();
+  assert.equal(await done, true);
+  assert.ok(ctx.logs.some(l => /browser storage full/.test(l)));
+});
+
+test('auto-refresh keeps Visual Crossing from a copy up to 12 h old, never spending its cap', async () => {
+  for (const [age, expected] of [[5 * 60, true], [13 * 60, false]]) {
+    const { ctx, started, save, resolveAll } = setup({ keys: { vc: 'k' } });
+    save('Visual Crossing', age);
+    const done = ctx.fetchForecastData(false, false);
+    await settle();
+    assert.ok(!started.includes('Visual Crossing'));
+    resolveAll();
+    await done;
+    assert.equal(ctx.cachedSources.some(s => s.source === 'Visual Crossing'), expected, `age ${age} min`);
+  }
+});
+
+test('using a saved copy does not clear that source\'s cooldown (e.g. a rejected key)', async () => {
+  const { ctx, save, resolveAll } = setup({ keys: { vc: 'k' }, cooldowns: { 'Visual Crossing': { httpStatus: 401 } } });
+  save('Visual Crossing', 30);
+  const done = ctx.fetchForecastData(true, true);
+  await settle();
+  resolveAll();
+  await done;
+  assert.ok(ctx.apiCooldown['Visual Crossing'], 'cooldown kept');
+  assert.ok(ctx.cachedSources.some(s => s.source === 'Visual Crossing'));
+});
+
+test('NWS warnings: drop expired, test and cancelled; most severe first; one per event', () => {
+  const { ctx } = setup();
+  const f = p => ({ properties: { status: 'Actual', messageType: 'Alert', ...p } });
+  const later = new Date(NOON + 6 * 60 * MIN).toISOString(), earlier = new Date(NOON - MIN).toISOString();
+  const picked = ctx.pickNwsAlerts({ features: [
+    f({ event: 'Wind Advisory', severity: 'Moderate', ends: later }),
+    f({ event: 'Red Flag Warning', severity: 'Severe', ends: later }),
+    f({ event: 'Red Flag Warning', severity: 'Severe', ends: later, headline: 'duplicate' }),
+    f({ event: 'Heat Advisory', severity: 'Moderate', ends: earlier }),
+    f({ event: 'Test Message', status: 'Test' }),
+    f({ event: 'Flood Watch', messageType: 'Cancel' }),
+    f({ event: 'Special Weather Statement', severity: 'Minor', expires: later }),
+  ] }, NOON);
+  assert.deepEqual(picked.map(p => p.event), ['Red Flag Warning', 'Wind Advisory', 'Special Weather Statement']);
+  assert.ok(!picked.some(p => p.headline === 'duplicate'));
+  assert.equal(ctx.pickNwsAlerts(null).length, 0);
+});
+
+test('NWS banner escapes provider text, links to weather.gov and shows at most three', () => {
+  const { ctx } = setup();
+  assert.equal(ctx.nwsAlertsHtml([], 1, 2), '');
+  const a = { event: '<img src=x onerror=alert(1)>', severity: 'Severe', headline: 'H & "q"', description: '<b>d</b>', instruction: 'Go' };
+  const out = ctx.nwsAlertsHtml([a], '33.8', '-117.8');
+  assert.ok(!out.includes('<img'), 'event escaped');
+  assert.ok(out.includes('&lt;img src=x'));
+  assert.ok(out.includes('H &amp; &quot;q&quot;'));
+  assert.ok(out.includes('&lt;b&gt;d&lt;/b&gt;'));
+  assert.ok(out.includes('class="alert-banner nws severe active"'));
+  assert.ok(out.includes('https://forecast.weather.gov/MapClick.php?lat=33.8&lon=-117.8'));
+  const many = ['A', 'B', 'C', 'D', 'E'].map(e => ({ event: e, severity: 'Minor' }));
+  const outMany = ctx.nwsAlertsHtml(many, 1, 2);
+  assert.equal((outMany.match(/alert-banner nws/g) || []).length, 3);
+  assert.match(outMany, /\+2 more/);
+  assert.match(outMany, /nws advisory/);
+});
+
+test('the warnings check renders into the page, and a failed check keeps the last result', async () => {
+  const { ctx } = setup();
+  ctx.alertsJson = { features: [{ properties: { event: 'Wind Advisory', severity: 'Moderate', status: 'Actual', messageType: 'Alert' } }] };
+  await ctx.loadNwsAlerts();
+  assert.match(ctx.lastFetch.url, /alerts\/active\?point=33\.8,-117\.8$/);
+  assert.match(ctx.alertsEl.innerHTML, /NWS: Wind Advisory/);
+  ctx.fetch = () => Promise.resolve({ ok: false, status: 500 });
+  await ctx.loadNwsAlerts();
+  assert.match(ctx.alertsEl.innerHTML, /NWS: Wind Advisory/);
+  assert.ok(ctx.logs.some(l => /Could not check for warnings \(HTTP 500\)/.test(l)));
+});

@@ -1,6 +1,39 @@
 # PLAN.md
 
-## Active milestone: v1.9.0 Open-Meteo load control
+## Active milestone: v1.10.0 Faster loading and NWS warnings
+
+**Outcome:** The forecast loads faster and spends less quota, and official NWS warnings show at the top.
+1. All five forecast sources are requested at the same time, each with a 10 s limit, and the other
+   start-up loads (history, ENSO, space weather, launches, ISS) run alongside instead of one by one.
+2. Each source's last raw answer is saved in the browser (per location, same day only). A page load
+   reuses copies under 30 min old (Visual Crossing: 3 h, also on manual Refresh); a Visual Crossing
+   copy up to 12 h old fills in when it can't be fetched.
+3. Active NWS warnings/advisories for the location (`api.weather.gov/alerts/active?point=`) show as
+   a banner with event, end time, headline, expandable details and a weather.gov link.
+**Out of scope:** OpenWeatherMap key fix, phone layout/home-screen app, Telegram NWS alerts (BACKLOG.md).
+
+| Task | State |
+| --- | --- |
+| Parallel source fetches with per-request timeouts; parallel start-up loads | done |
+| Save raw source answers; reuse on load (VC also on Refresh); 12 h VC fallback | done |
+| NWS warnings banner (filter expired/test/cancelled, sort by severity, escape text) | done |
+| Tests, browser check, docs, PR | in_progress |
+
+**Acceptance:** a reload within 30 min sends no forecast requests and shows the same sources; a
+source that hangs is dropped after 10 s while the rest render; Visual Crossing is called at most
+once per 3 h; an active NWS alert appears at the top and disappears once expired; no console errors.
+**Validation (repo root, 2026-12-02):** `node --test tests/*.test.js` 107/107 pass, 3 runs (14 new in
+`tests/forecast-loading.test.js`; the v1.9.0 resume-timer test now allows a few ms of clock drift, which
+had failed once under load); both inline scripts compile with `vm.Script`; 4 deliberate code breaks
+(cooldown kept for saved copies, VC copy on Refresh, test-alert filter, NWS trim) each fail a test.
+Browser (local server, no keys, so Open-Meteo + NWS only): first load started the Open-Meteo forecast,
+NWS points and the alerts check within 1 ms of each other and saved copies of 21 KB and 84 KB; a
+reload sent only the alerts check, logged "Using the copy saved 0 min ago" for both sources and drew
+the charts (156 hourly points); real active alerts (a Severe High Wind Watch and a Moderate Dense Fog
+Advisory, from elsewhere) rendered as red and amber banners with end time, details and link; no console errors.
+**Next action:** PR review, then merge on the user's approval, production check, tag v1.10.0.
+
+## Previous milestone: v1.9.0 Open-Meteo load control
 
 **Outcome:** The radar map stops over-calling Open-Meteo (free cap 10,000 calls/day, 5,000/hour,
 600/minute per IP; each map point counts as a call), cards say why data is missing, and Settings
@@ -38,7 +71,7 @@ page loaded with no console errors, no paused sources, no "unavailable" text and
 Annotated tag `v1.9.0` pushed at `1f1e065`. PR 22 closed as superseded.
 **Next action:** none for this milestone. Optional follow-ups are in BACKLOG.md.
 
-## Previous milestone: Rolling 12-hour radar
+## Earlier milestone: Rolling 12-hour radar
 
 **Outcome:** Default Rain slider spans two hours before the current hour through ten hours
 ahead, with observed radar in the past and clearly labeled Open-Meteo rain forecasts ahead.

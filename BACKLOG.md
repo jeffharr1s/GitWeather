@@ -5,7 +5,7 @@ Deferred ideas, labeled per the MVP rule. Not scheduled until moved into PLAN.md
 ## Later
 
 - **Fix or drop OpenWeatherMap**: PR 22 reported HTTP 401 (key not active/invalid). Needs a valid key from the user, or remove it from the consensus and the temp/cloud radar layers. Small.
-- **Visual Crossing allowance per page load**: every full page load spends ~360 of its 1,000 daily units (seen 2026-12-02: 384 → 744 after one reload), so after ~2 loads a day the page skips it (by design, other sources cover). Fix: keep the last Visual Crossing response in localStorage for a few hours, so reloads reuse it and a reload while over the cap still shows all sources. Small.
+- **NWS warnings in Telegram**: have the watcher send new NWS warnings for the location (same `alerts/active?point=` call the page uses). Small; reuses the watcher.
 - **Cache Open-Meteo on Vercel**: a serverless function with edge caching so all devices share one copy. Only if v1.9.0's load control isn't enough. Medium.
 - **Snap radar grids to a coarse lattice**: small pans would then reuse the cached grid. Small; only if usage is still high.
 - **Telegram morning briefing**: one daily summary message from the watcher (high/low, rain, wind, UV peak, tides). Small; reuses the existing watcher.
