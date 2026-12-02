@@ -3235,6 +3235,8 @@ async function loadSource(source,{useSaved,fetchRaw,norm,onFail,trim=x=>x}){
     // also set shared values (Open-Meteo's UV/cloud), and each source has one saved slot.
     if(lat!==userLat||lon!==userLon)return null;
     const s=norm(raw);log('ok',source,'OK');
+    // A live success clears that provider's earlier pause right away (Open-Meteo's shared pause keeps its own timer).
+    if(source!=='Open-Meteo')delete apiCooldown[source];
     saveSource(source,trim(raw),Date.now(),lat,lon);
     return{s,ts:Date.now(),live:true};
   }catch(e){onFail(e);return null}
@@ -3336,8 +3338,6 @@ async function fetchForecastData(includeVC=true,useSaved=false){
   const [results,aqi]=await Promise.all([Promise.all(jobs),aqiJob,loadNwsAlerts()]);
   if(at!==`${userLat},${userLon}`){log('info','Dashboard','Location changed while loading; discarded the answers for the old location.');return false} // callers must not redraw the old forecast
   const got=results.filter(Boolean);
-  // Live successes clear an earlier cooldown (Open-Meteo's shared pause is left to its own timer).
-  got.forEach(r=>{if(r.live&&r.s.source!=='Open-Meteo')delete apiCooldown[r.s.source]});
   // Visual Crossing skipped (auto-refresh, daily cap, cooldown): reuse an older copy rather than
   // letting it silently drop out of the consensus. A saved copy is re-normalized for the current hour.
   if(keys.vc&&!got.some(r=>r.s.source==='Visual Crossing')){
@@ -3456,6 +3456,9 @@ async function refreshAll(){
       renderMetrics();renderPrecipChart();renderWindChart();renderTempChart();
       renderOutlook();renderDailyCharts();renderExtendedSection();
     }
+    // Location changed meanwhile: changeLocation redraws all of these for the new place (Big forces
+    // would also redraw the metric cards from the old forecast), so leave them alone.
+    if(!here){log('info','Dashboard','Refresh all — location changed meanwhile; the new location is drawn by the change');return}
     renderSunCard();renderMoonPhase();renderTides();renderSkyTonight();renderBigForces(true);
     refreshRadarTiles();
     log('ok','Dashboard','Refresh all — single fetch, all sections updated');

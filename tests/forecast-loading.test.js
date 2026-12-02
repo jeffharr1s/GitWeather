@@ -442,3 +442,24 @@ test('section Refresh buttons skip their redraw when the location changed while 
   const all = html.slice(html.indexOf('async function refreshAll('), html.indexOf("log('ok','Dashboard','Refresh all"));
   assert.match(all, /const here=await fetchForecastHere\(\);\n    if\(here&&cachedCon\)/);
 });
+
+test('Refresh all leaves location-dependent cards to the location change (Big forces would redraw old metrics)', () => {
+  const all = html.slice(html.indexOf('async function refreshAll('), html.indexOf("log('ok','Dashboard','Refresh all — single fetch"));
+  const guard = all.indexOf('if(!here){'), bigForces = all.indexOf('renderBigForces(true)');
+  assert.ok(guard > 0 && bigForces > guard, 'renderBigForces runs only after the location check');
+  assert.match(html, /async function changeLocation[\s\S]{0,2500}renderBigForces\(true\)/); // the change draws it instead
+});
+
+test('a live success clears its provider pause as soon as it arrives, not after the slowest source', async () => {
+  const { ctx, pending } = setup({ keys: { tio: 'k' } });
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  ctx.apiCooldown['Tomorrow.io'] = { httpStatus: 500 }; // an earlier failure
+  pending['Tomorrow.io'].res({ ok: 1 });
+  await settle();
+  assert.equal(ctx.apiCooldown['Tomorrow.io'], undefined); // cleared while Open-Meteo/NWS still pending
+  ctx.apiCooldown['Tomorrow.io'] = { httpStatus: 429 }; // a parallel refresh records a new pause
+  pending['Open-Meteo'].res({}); pending['NOAA/NWS'].res({});
+  await done;
+  assert.ok(ctx.apiCooldown['Tomorrow.io'], 'the later pause is not wiped when the batch finishes');
+});

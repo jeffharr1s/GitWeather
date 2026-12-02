@@ -47,6 +47,8 @@ and the banner memo lives on its element. 119/119. Fourth round: a late answer f
 dropped before normalizing (Open-Meteo also sets UV/cloud), a discarded load returns false so
 auto-refresh skips its redraw, and only the newest warnings check may change the banner. 121/121. Fifth round: section Refresh buttons and
 Refresh all skip their forecast redraw if the location changed while loading (fetchForecastHere). 122/122.
+Sixth round: Refresh all also skips Sun/Moon/Tides/Sky/Big forces then (Big forces redraws the metric
+cards), and a live success clears its provider pause on arrival again, not after the slowest source. 124/124.
 **Next action:** PR review, then merge on the user's approval, production check, tag v1.10.0.
 
 ## Previous milestone: v1.9.0 Open-Meteo load control
