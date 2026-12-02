@@ -216,15 +216,39 @@ test('a pause set seconds later by a shorter failure keeps the longer expiry', (
   assert.equal(context.apiCooldown['Open-Meteo'].until, daily);
 });
 
-test('a grid rejected as incomplete is dropped from the cache', async () => {
+test('a rain grid rejected as incomplete is fetched again on the next load', async () => {
   const { context, calls } = setup();
-  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
-  context.forgetOmGrid('https://api.open-meteo.com/grid');
-  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
-  assert.equal(calls.length, 2);
-  assert.ok(between('async function loadRainFcGrid(', 'function startRainFc(').includes('}catch(e){\n    forgetOmGrid(url);'));
+  Object.assign(context, {
+    RAIN_FC_HOURS: 48, currentRadarType: 'rain_fc', log() {}, setRadarTimeLabel() {}, setRadarTimelineTime() {}, setRainFcTime() {},
+    radarMap: { getBounds: () => ({ pad() { return this; }, getSouth: () => 0, getNorth: () => 1, getWest: () => 0, getEast: () => 1 }) },
+  });
+  context.response = () => ({ ok: true, json: async () => [{ hourly: { time: [0], precipitation: [0] } }] }); // 1 point, not 48
+  vm.runInContext(between('async function loadRainFcGrid(', 'function startRainFc('), context);
+  const rf = { token: 0, t: 0, stopped: false, grid: 'old', tmp: {}, canvas: {}, ctx: { clearRect() {} } };
+  await context.loadRainFcGrid(rf);
+  assert.equal(rf.grid, null);
+  await context.loadRainFcGrid(rf);
+  assert.equal(calls.length, 2); // the rejected grid was not served from the cache
 });
 
-test('Big forces caches missing Open-Meteo data for 2 minutes instead of 20', () => {
-  assert.match(between('async function fetchBigForces(', 'async function renderBigForces('), /bpCache=\{ts:data\.wind&&data\.marine\?Date\.now\(\):Date\.now\(\)-18\*60000,data\}/);
+test('Big forces reuses full data for 20 minutes but missing Open-Meteo data for only 2', async () => {
+  for (const [omWorks, reuseUntilMin] of [[true, 20], [false, 2]]) {
+    let now = 1_800_000_000_000, requests = 0;
+    const context = {
+      Date: class extends Date { static now() { return now; } }, AbortSignal, OM_TIMEOUT_MS: 10000,
+      BP_POINTS: [{ k: 'home' }, { k: 'lax', lat: 1, lon: 2 }], userLat: 3, userLon: 4, cachedCon: null,
+      isOnCooldown: () => !omWorks, recordApiUsage() {}, omCost: () => 1, setCooldown() {}, omFailed: async () => {}, log() {}, windDir: () => 'N',
+      fetch: async () => { requests++; return { ok: true, json: async () => [{}] }; },
+    };
+    vm.createContext(context);
+    vm.runInContext(between("let bpTab='santaana'", 'async function renderBigForces(').replace('let bpTab', 'var bpTab').replace(',bpCache=', ';var bpCache='), context);
+    await context.fetchBigForces();
+    const first = requests;
+    now += (reuseUntilMin - 1) * 60000;
+    await context.fetchBigForces();
+    assert.equal(requests, first, `reused within ${reuseUntilMin} min`);
+    now += 2 * 60000;
+    await context.fetchBigForces();
+    assert.ok(requests > first, `refetched after ${reuseUntilMin} min`);
+  }
 });

@@ -3921,10 +3921,10 @@ function solarWindLevel(speed,bz){
 }
 // --- end big forces helpers ---
 
-let bpTab='santaana',bpCache={ts:0,data:null};
+let bpTab='santaana',bpCache={ts:0,ttl:0,data:null};
 const bpDir=d=>d==null||isNaN(d)?'–':windDir(((d%360)+360)%360);
 async function fetchBigForces(force){
-  if(!force&&bpCache.data&&Date.now()-bpCache.ts<20*60000)return bpCache.data;
+  if(!force&&bpCache.data&&Date.now()-bpCache.ts<bpCache.ttl)return bpCache.data;
   const pts=BP_POINTS.map(p=>p.k==='home'?{...p,lat:userLat,lon:userLon}:p);
   // Open-Meteo timeouts, error statuses and unreadable bodies all start the shared pause; NOAA failures don't.
   const j=async u=>{
@@ -3948,8 +3948,8 @@ async function fetchBigForces(force){
   // Coerce feed values to numbers: they're interpolated into HTML, so nothing but numbers gets through.
   const num=v=>v==null||v===''||!isFinite(Number(v))?null:Number(v);
   const data={pts,wind:Array.isArray(wind)?wind:null,marine,sw:{speed:num(swSpeed?.[0]?.proton_speed),bt:num(swMag?.[0]?.bt),bz:num(swMag?.[0]?.bz_gsm)}};
-  // Missing Open-Meteo data (paused or failed) is cached for 2 minutes, not 20, so it comes back soon after.
-  bpCache={ts:data.wind&&data.marine?Date.now():Date.now()-18*60000,data};
+  // Missing Open-Meteo data (paused or failed) is kept for 2 minutes, not 20, so it comes back soon after.
+  bpCache={ts:Date.now(),ttl:(data.wind&&data.marine?20:2)*60000,data};
   if(cachedCon)renderMetrics();
   return data;
 }
