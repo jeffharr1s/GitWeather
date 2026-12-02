@@ -42,6 +42,8 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     (Visual Crossing 3 h, also on Refresh); a Visual Crossing copy up to 12 h old fills in when it is
     skipped. Active NWS watches/warnings/advisories (`api.weather.gov/alerts/active?point=`) show as
     banners at the top; a warning disappears when its end time passes (checked every minute).
+  - Current conditions popup charts open on 1 day (24 h); 2 days / Week buttons widen them. Beyond about a day
+    most sources have no hourly data here, so a note lists where each one ends (NOAA/NWS runs ~6.5 days).
   - API keys and Telegram credentials are entered in the page's Settings and stored in that browser's
     localStorage only. They are never in the repo or the deployed files.
   - Quota note: Visual Crossing ≈ 2 refreshes/day on the free plan (~360 records per call, 1000/day).
@@ -112,6 +114,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 | Version | Changes |
 | --- | --- |
 | 1.10.0 | Faster loading: parallel source requests with 10 s limits, saved copies across reloads (Visual Crossing at most once per 3 h), NWS warnings banner. Merged `fcf28af`, production verified and tagged 2026-12-02 |
+| 1.11.0 | Current conditions popups open on 1 day with 2 days / Week buttons (in PR, not released) |
 | 1.9.0 | Open-Meteo load control: debounced and cached radar grids (48 points), no hidden-tab refreshes, shared pause with on-page reasons, per-point usage meter. Merged `1f1e065`, production verified and tagged 2026-12-02 |
 | 1.8.0 | Default radar Rain timeline: two hours back, ten hours ahead with labeled model forecasts |
 | 1.7.0 | Cleaner Today charts: weekday heading, short time labels and rolling 12-hour window starting two hours back |
