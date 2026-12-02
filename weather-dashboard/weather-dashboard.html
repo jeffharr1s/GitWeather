@@ -136,6 +136,9 @@ body.radar-full-open{overflow:hidden}
 .toggle-chip:hover{background:rgba(255,255,255,0.1)}
 .toggle-chip.active{background:rgba(255,255,255,0.12)}
 .toggle-chip .dot{width:8px;height:8px;border-radius:50%}
+.detail-range{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.detail-range-note{font-size:11px;opacity:0.6;margin-top:8px}
+.detail-range-note:empty{display:none}
 .settings-panel{margin-bottom:16px;display:none;padding:20px}
 .settings-panel.open{display:block}
 .settings-panel h3{font-size:14px;font-weight:500;margin-bottom:12px;opacity:0.9}
@@ -519,6 +522,60 @@ function openDayDetail(dateStr){
 function closeModal(e){if(e&&e.target!==e.currentTarget)return;document.getElementById('dayModalBackdrop').classList.remove('active')}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 
+// --- CURRENT CONDITIONS POPUP RANGE (tests/detail-range.test.js slices this) ---
+// Every Current conditions popup chart opens on 1 day; the buttons widen it to 2 days or a week.
+const DETAIL_RANGES=[[24,'1 day'],[48,'2 days'],[168,'Week']];
+function buildRangeButtons(id,draw){
+  const el=document.getElementById(id);if(!el)return;
+  const btns=DETAIL_RANGES.map(([hours,label])=>{
+    const b=document.createElement('button');
+    b.type='button';b.className='btn btn-sm';b.textContent=label;
+    b.onclick=()=>pick(hours);
+    el.appendChild(b);
+    return{b,hours};
+  });
+  function pick(hours){
+    btns.forEach(x=>{x.b.classList.toggle('btn-active',x.hours===hours);x.b.setAttribute('aria-pressed',String(x.hours===hours))});
+    draw(hours);
+  }
+  pick(DETAIL_RANGES[0][0]);
+}
+// Most sources give about a day of hourly data, so say where a longer view thins out.
+function rangeCoverageText(sources,hours){
+  const span=n=>n<48?`${n} h`:`${Math.floor(n/24)} days`;
+  const short=sources.filter(s=>s.hourly.length<hours);
+  if(!short.length)return'';
+  return`Hourly data ends early: ${short.map(s=>`${s.source} ${span(s.hourly.length)}`).join(' · ')}. Consensus uses whichever sources remain.`;
+}
+// Range buttons + source toggles + chart for the rain, wind and humidity popups (toggleId optional: temperature).
+function detailChartHtml(name,height,toggles=true){
+  return`<div id="${name}RangeModal" class="detail-range" role="group" aria-label="Chart range"></div>${toggles?`<div id="${name}TogglesModal" style="margin-bottom:10px"></div>`:''}<div class="chart-container" style="height:${height}px"><canvas id="${name}ChartModal"></canvas></div><div id="${name}RangeNote" class="detail-range-note"></div>`;
+}
+function startDetailChart(name,render,toggles=true){
+  let hours=DETAIL_RANGES[0][0];
+  const draw=()=>{
+    render(hours);
+    const note=document.getElementById(name+'RangeNote');
+    if(note)note.textContent=rangeCoverageText(cachedSources,hours);
+  };
+  if(toggles)buildToggles(name+'TogglesModal',cachedSources,draw);
+  buildRangeButtons(name+'RangeModal',h=>{hours=h;draw()});
+}
+// Hour entries from the current hour on, for the next `hours` hours (timestamps in ms).
+function entriesInRange(list,hours,now=Date.now()){
+  const start=hourStartMs(now),end=start+hours*3600000;
+  return list.filter(e=>e.timestamp>=start&&e.timestamp<end);
+}
+function rangeHourLabel(ts,hours){
+  const d=new Date(ts),h=fmtH(String(d.getHours()).padStart(2,'0')+':00');
+  return hours>24?`${d.toLocaleDateString('en-US',{weekday:'short'})} ${h}`:h;
+}
+function rangeEndText(what,list,hours,now=Date.now()){
+  if(!list.length)return'';
+  const lastTs=list[list.length-1].timestamp;
+  return lastTs<hourStartMs(now)+(hours-1)*3600000?`The ${what} forecast ends ${rangeHourLabel(lastTs,hours)}.`:'';
+}
+// --- end popup range ---
 // --- WIND / RAIN DETAIL (same chart, enlarged, in the modal) ---
 // Full write-up for the rain alert/metric card click-through: the glance-level banner only has room
 // for one line (ETA + intensity), this is the same numbers spelled out — probability, ETA, expected
@@ -554,16 +611,14 @@ function openPrecipDetail(){
     <div style="font-size:13px;line-height:1.6;opacity:0.85;margin-bottom:14px">${desc}</div>
     ${expectedIn>=0.01?`<div style="background:rgba(255,255,255,0.05);border-radius:8px;padding:12px 14px;margin-bottom:18px"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:4px">Expected accumulation</div><div style="font-size:20px;font-weight:500">~${expectedIn.toFixed(2)}"</div><div style="font-size:12px;opacity:0.6">Summed over the next 24 hours</div></div>`:''}
     <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:6px">Rain chance and expected amount by hour · blue bars are inches per hour (0.1 in = 10% of the 1-inch scale)</div>
-    <div id="precipTogglesModal" style="margin-bottom:10px"></div><div class="chart-container" style="height:340px"><canvas id="precipChartModal"></canvas></div>`;
+    ${detailChartHtml('precip',340)}`;
   document.getElementById('dayModalBackdrop').classList.add('active');
-  buildToggles('precipTogglesModal',cachedSources,()=>renderPrecipChart('precipChartModal','precipTogglesModal','precipModal'));
-  renderPrecipChart('precipChartModal','precipTogglesModal','precipModal');
+  startDetailChart('precip',h=>renderPrecipChart('precipChartModal','precipTogglesModal','precipModal',h));
 }
 function openWindDetail(){
-  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Wind speed forecast</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Threshold: ${getThresholds().wind} mph</div><div id="windTogglesModal" style="margin-bottom:10px"></div><div class="chart-container" style="height:420px"><canvas id="windChartModal"></canvas></div>`;
+  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Wind speed forecast</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Threshold: ${getThresholds().wind} mph</div>${detailChartHtml('wind',420)}`;
   document.getElementById('dayModalBackdrop').classList.add('active');
-  buildToggles('windTogglesModal',cachedSources,()=>renderWindChart('windChartModal','windTogglesModal','windModal'));
-  renderWindChart('windChartModal','windTogglesModal','windModal');
+  startDetailChart('wind',h=>renderWindChart('windChartModal','windTogglesModal','windModal',h));
 }
 // One-line "now / peak / cools" temperature outline plus a rain-today line, shared by the Today
 // section and the Temperature popup.
@@ -596,11 +651,11 @@ function renderTodaySummary(){
   document.getElementById('todayWindow').textContent=`${clock(win.times[0])} – ${clock(win.times[12])} · 12-hour window`;
 }
 function openTempDetail(){
-  const now=new Date(),o=todayOutlookHtml(),line=o.line,rain=o.rain;
+  const o=todayOutlookHtml(),line=o.line,rain=o.rain;
   const d0=cachedCon.daily&&cachedCon.daily[0];
-  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Temperature today</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Rest of today${d0?` · day range ${d0.tempMin}°–${d0.tempMax}°`:''} · consensus with min/max range shaded</div>${line?`<div style="font-size:15px;line-height:1.7;margin-bottom:6px">${line}</div>`:''}<div style="font-size:13px;opacity:0.8;margin-bottom:12px">${rain}</div><div class="chart-container" style="height:360px"><canvas id="tempChartModal"></canvas></div>`;
+  document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Temperature forecast</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Consensus with min/max range shaded${d0?` · today's range ${d0.tempMin}°–${d0.tempMax}°`:''}</div>${line?`<div style="font-size:15px;line-height:1.7;margin-bottom:6px">${line}</div>`:''}<div style="font-size:13px;opacity:0.8;margin-bottom:12px">${rain}</div>${detailChartHtml('temp',360,false)}`;
   document.getElementById('dayModalBackdrop').classList.add('active');
-  renderTempChart('tempChartModal','tempModal',24-now.getHours());
+  startDetailChart('temp',h=>renderTempChart('tempChartModal','tempModal',h),false);
 }
 // Relative humidity comfort/health bands. There's no single "good" number — indoor-air-quality
 // bodies (ASHRAE) target 30-50% mainly to control mold and dust mites, while outdoor comfort runs
@@ -618,10 +673,9 @@ function openHumidityDetail(){
   document.getElementById('dayModalContent').innerHTML=`<h3 style="font-weight:400;font-size:20px;margin-bottom:4px">Humidity forecast</h3><div style="opacity:0.6;font-size:13px;margin-bottom:12px">Relative humidity by hour</div>
     ${info?`<div style="display:flex;align-items:center;gap:14px;margin-bottom:6px"><div style="font-size:32px;font-weight:300;color:${info.color}">${cur}%</div><div><div style="font-weight:500">${info.label}</div><div style="font-size:12px;opacity:0.6">Current relative humidity</div></div></div>
     <div style="font-size:13px;line-height:1.6;opacity:0.85;margin-bottom:18px">${info.text}</div>`:''}
-    <div id="humidityTogglesModal" style="margin-bottom:10px"></div><div class="chart-container" style="height:420px"><canvas id="humidityChartModal"></canvas></div>`;
+    ${detailChartHtml('humidity',420)}`;
   document.getElementById('dayModalBackdrop').classList.add('active');
-  buildToggles('humidityTogglesModal',cachedSources,()=>renderHumidityChart());
-  renderHumidityChart();
+  startDetailChart('humidity',h=>renderHumidityChart('humidityChartModal','humidityTogglesModal','humidity',h));
 }
 
 // --- SANTA ANA / LOCATION DETAIL (map thumbnail + change ZIP) ---
@@ -1764,16 +1818,20 @@ async function openAqiDetail(currentAqiVal){
   try{
     const data=cachedAqiForecast||await fetchAqiForecast(userLat,userLon,keys.owm);
     cachedAqiForecast=data;
+    if(!area.isConnected)return; // another popup replaced this one while it loaded
     const outlook=aqiOutlook(aqiInf.l,data.list);
     document.getElementById('aqiOutlookArea').innerHTML=`<div style="font-size:13px;line-height:1.6;margin-bottom:18px"><span style="color:${outlook.improves?'#69db7c':'#ffa94d'};font-weight:500">${outlook.improves?'Improving: ':'Not improving soon: '}</span>${outlook.text}</div>`;
-    const today=new Date().toDateString();
-    const todays=(data.list||[]).filter(e=>new Date(e.dt*1000).toDateString()===today);
-    if(!todays.length){area.innerHTML='<div style="font-size:13px;opacity:0.6">No forecast data available for the rest of today.</div>';return}
-    area.innerHTML=`<div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">Hourly AQI, rest of today</div><div class="chart-container" style="height:200px"><canvas id="aqiForecastChart"></canvas></div>`;
-    const labels=todays.map(e=>fmtH(String(new Date(e.dt*1000).getHours()).padStart(2,'0')+':00'));
-    const vals=todays.map(e=>owmAqi(e.main.aqi,e.components));
+    const list=(data.list||[]).map(e=>({...e,timestamp:e.dt*1000}));
+    if(!entriesInRange(list,24).length){area.innerHTML='<div style="font-size:13px;opacity:0.6">No forecast data available for the next 24 hours.</div>';return}
+    area.innerHTML=`<div style="font-size:11px;opacity:0.6;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px">Hourly AQI</div><div id="aqiRangeModal" class="detail-range" role="group" aria-label="Chart range"></div><div class="chart-container" style="height:200px"><canvas id="aqiForecastChart"></canvas></div><div id="aqiRangeNote" class="detail-range-note"></div>`;
+    buildRangeButtons('aqiRangeModal',hours=>{
+    const shown=entriesInRange(list,hours);
+    const labels=shown.map(e=>rangeHourLabel(e.timestamp,hours));
+    const vals=shown.map(e=>owmAqi(e.main.aqi,e.components));
+    document.getElementById('aqiRangeNote').textContent=rangeEndText('AQI',list,hours);
     if(charts.aqiForecast)charts.aqiForecast.destroy();
     charts.aqiForecast=new Chart(document.getElementById('aqiForecastChart'),{type:'bar',data:{labels,datasets:[{label:'AQI',data:vals,backgroundColor:vals.map(v=>getAqiLabel(v).c+'aa'),borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',font:{size:10}}}}}});
+    });
   }catch(e){area.innerHTML=`<div style="font-size:13px;color:#ff6b6b">Couldn't load AQI forecast: ${e.message}</div>`;log('err','OpenWeatherMap','AQI forecast failed',e.message)}
 }
 // Turns the hourly UV curve into plain "do this, this window" guidance — the same job the Rain/Wind
@@ -1807,25 +1865,32 @@ function openUvDetail(){
       <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:6px">When to protect yourself</div>
       ${plan.map(l=>`<div style="font-size:13px;line-height:1.7;opacity:0.9">${l}</div>`).join('')}
     </div>
-    <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:6px">Hourly UV, today</div>
+    <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:6px">Hourly UV</div>
+    <div id="uvRangeModal" class="detail-range" role="group" aria-label="Chart range"></div>
     <div style="font-size:12px;opacity:0.55;margin-bottom:4px">Click any bar for what that hour's UV means for your skin.</div>
     <div class="chart-container" style="height:200px"><canvas id="uvChart"></canvas></div>
+    <div id="uvRangeNote" class="detail-range-note"></div>
     <div id="uvHourDetail" style="margin-top:16px"></div>`;
   document.getElementById('dayModalBackdrop').classList.add('active');
   // Start on the current hour if the sun's doing anything, otherwise on the peak.
   const nowH=new Date().getHours(),cur=cachedUV.find(u=>new Date(u.time).getHours()===nowH);
   const showHour=e=>{document.getElementById('uvHourDetail').innerHTML=uvHourDetailHtml(e)};
   showHour(cur&&cur.uv>=1?cur:peakEntry);
-  setTimeout(()=>{
+  const model=(cachedSources.find(x=>x.source==='Open-Meteo')?.chartHourly||[]).filter(h=>h.uv!=null);
+  const all=model.length?model:cachedUV.map(u=>({timestamp:new Date().setHours(parseInt(u.time),0,0,0),uv:u.uv}));
+  setTimeout(()=>buildRangeButtons('uvRangeModal',hours=>{
     if(charts.uv)charts.uv.destroy();
-    const labels=cachedUV.map(u=>fmtH(u.time)),vals=cachedUV.map(u=>u.uv);
+    const list=entriesInRange(all,hours).map(h=>{const d=new Date(h.timestamp),today=d.toDateString()===new Date().toDateString();
+      return{time:String(d.getHours()).padStart(2,'0')+':00',uv:Math.round(h.uv*10)/10,label:rangeHourLabel(h.timestamp,hours),day:today?'':d.toLocaleDateString('en-US',{weekday:'long'})}});
+    document.getElementById('uvRangeNote').textContent=rangeEndText('UV',all,hours);
+    const labels=list.map(u=>u.label),vals=list.map(u=>u.uv);
     charts.uv=new Chart(document.getElementById('uvChart'),{type:'bar',data:{labels,datasets:[{label:'UV index',data:vals,backgroundColor:vals.map(v=>getUvLabel(v).c+'aa'),borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,
       // intersect:false so clicking anywhere in an hour's column works, even above a short bar.
       interaction:{mode:'index',intersect:false},
-      onClick:(evt,els)=>{if(els.length)showHour(cachedUV[els[0].index])},
+      onClick:(evt,els)=>{if(els.length)showHour(list[els[0].index])},
       onHover:(evt,els)=>{evt.native.target.style.cursor=els.length?'pointer':'default'},
       plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',font:{size:10}}}}}});
-  },50);
+  }),50);
 }
 // Burn times use the standard erythemal-dose math: UV index 1 = 0.025 W/m² of skin-burning UV, so
 // one minute at index U delivers 1.5·U J/m². Divide each Fitzpatrick skin type's typical minimal
@@ -1842,7 +1907,7 @@ const SKIN_TYPES=[
 function fmtMins(m){if(m>=120)return`${(m/60).toFixed(m>=600?0:1)} hrs`;return`${Math.round(m)} min`}
 function uvHourDetailHtml(e){
   if(!e)return'';
-  const v=e.uv,inf=getUvLabel(v),hr=fmtH(e.time);
+  const v=e.uv,inf=getUvLabel(v),hr=(e.day?e.day+' ':'')+fmtH(e.time);
   const box=(title,body)=>`<div style="background:rgba(255,255,255,0.05);border-radius:8px;padding:12px 14px;margin-bottom:12px"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.5px;opacity:0.6;margin-bottom:6px">${title}</div><div style="font-size:13px;line-height:1.65;opacity:0.9">${body}</div></div>`;
   const head=`<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.08)"><div style="font-size:32px;font-weight:300;color:${inf.c}">${v}</div><div><div style="font-weight:500">UV ${v} at ${hr} — ${inf.l}</div><div style="font-size:12px;opacity:0.6">${uvExplain(inf.l)}</div></div></div>`;
   if(v<1)return head+box('What this means','The sun is too low (or it\'s night) for meaningful UV. No burn risk, no sunscreen needed for this hour.');
@@ -2347,7 +2412,8 @@ function normOM(data){
     temp:h.temperature_2m?.[i]??null,
     wind:h.wind_speed_10m?.[i]??null,
     precip:h.precipitation_probability?.[i]??null,
-    precipAmt:h.precipitation?.[i]??null
+    precipAmt:h.precipitation?.[i]??null,
+    uv:h.uv_index?.[i]??null
   }));
   const nowDate=new Date().toDateString();
   cachedUV=[];cachedCloud=[];
@@ -2399,7 +2465,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.10.0';
+const APP_VERSION='1.11.0';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -3978,13 +4044,14 @@ function renderTempChart(canvasId,chartsKey,hoursLimit){
     {label:'Consensus',data:cachedCon.hourly.slice(0,N).map(h=>h.temp),borderColor:API_COLORS['Consensus'],borderWidth:3,tension:0.3,pointRadius:2,pointBackgroundColor:API_COLORS['Consensus'],fill:false}
   ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11},filter:item=>item.text==='Consensus'||item.text==='Range max'}}},scales:{y:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12}}}}});
 }
-function renderHumidityChart(canvasId,toggleId,chartsKey){
+function renderHumidityChart(canvasId,toggleId,chartsKey,hoursLimit){
+  const N=hoursLimit||Infinity;
   canvasId=canvasId||'humidityChartModal';toggleId=toggleId||'humidityTogglesModal';chartsKey=chartsKey||'humidity';
-  const labels=hourLabels((cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length);
+  const labels=hourLabels(Math.min(N,(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length));
   const ha=getActive(toggleId);
   if(charts[chartsKey])charts[chartsKey].destroy();
-  const ds=[];cachedSources.forEach(s=>{if(!ha.includes(s.source))return;ds.push({label:s.source,data:s.hourly.map(h=>h.humidity),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:false})});
-  if(ha.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.map(h=>h.humidity),borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:0,fill:false});
+  const ds=[];cachedSources.forEach(s=>{if(!ha.includes(s.source))return;ds.push({label:s.source,data:s.hourly.slice(0,N).map(h=>h.humidity),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:false})});
+  if(ha.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.slice(0,N).map(h=>h.humidity),borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:0,fill:false});
   const canvas=document.getElementById(canvasId);if(!canvas)return;
   charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,max:100,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+'%',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
 }
