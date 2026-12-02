@@ -9,12 +9,16 @@ opens on 1 day, with 2 days and Week buttons. A note names sources whose hourly 
 | Task | State |
 | --- | --- |
 | Range buttons, coverage note, tests, browser check | done |
-| PR review, merge on the user's approval, production check, tag v1.11.0 | in_progress |
+| PR review, merge on the user's approval | done |
+| Production check, tag v1.11.0 | blocked (waiting for the Vercel deploy) |
 
 **Validation (repo root, 2026-12-02):** `node --test tests/*.test.js` 131/131 (7 new in `tests/detail-range.test.js`).
 Browser (local server, no keys): temperature, rain, wind, humidity 24/48/156 hours; UV 24/48/168; air quality 24/48/96
 (sample data); each reopens on 1 day; no console errors.
-**Next action:** PR review, then merge on the user's approval.
+**Merged:** PR 35 merged as `b3d53fb` on 2026-12-02 (131/131 tests on its head `62952f7`). Not deployed as of 17:49Z: Vercel had
+no deployment for `b3d53fb` and production still served v1.10.0. Likely cause: GitHub's webhook-delay incident
+(open since 16:26Z). Not tagged.
+**Next action:** once production shows v1.11.0, run the production check and tag `v1.11.0` at `b3d53fb`.
 
 ## Previous milestone (released): v1.10.0 Faster loading and NWS warnings
 
