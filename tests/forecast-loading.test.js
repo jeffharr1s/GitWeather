@@ -310,9 +310,7 @@ test('a change of location mid-request: answers are saved under the old place an
   resolveAll();
   assert.equal(await done, false); // nothing cached yet, and the old answers are discarded
   assert.equal(ctx.cachedCon, null);
-  const stored = JSON.parse(ctx.localStorage.getItem(ctx.srcSavedKey('Open-Meteo')));
-  assert.deepEqual([stored.lat, stored.lon], ['33.8', '-117.8']);
-  assert.equal(ctx.loadSavedSource('Open-Meteo', 30), null); // not reused at the new location
+  assert.equal(ctx.localStorage.getItem(ctx.srcSavedKey('Open-Meteo')), null); // not saved: the slot belongs to the new place
   assert.ok(ctx.logs.some(l => /discarded the answers for the old location/.test(l)));
 });
 
@@ -374,4 +372,30 @@ test('start-up loaders have time limits too (space weather, launches, ISS, histo
     assert.ok(calls > 0, `no request found for ${url}`);
   }
   assert.match(html, /archive-api[^\n]*,\{\},SLOW_FETCH_TIMEOUT_MS\)/);
+});
+
+test('changing location drops the in-memory Visual Crossing fallback', () => {
+  assert.match(html, /async function changeLocation\(lat,lon,cityLabel\)\{[\s\S]{0,300}vcDataTs=0;/);
+});
+
+test('a late answer for the old location never replaces the new location\'s saved copy', async () => {
+  const { ctx, pending, save } = setup({ keys: {} });
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  ctx.userLat = '40.0'; ctx.userLon = '-105.0';
+  save('Open-Meteo', 1, { om: 'new place' }); // the new location's load already saved its copy
+  pending['Open-Meteo'].res({ om: 'old place' });
+  pending['NOAA/NWS'].res({});
+  await done;
+  assert.equal(ctx.loadSavedSource('Open-Meteo', 30).data.om, 'new place');
+});
+
+test('the banner memo is per element, so a replaced element is filled in again', async () => {
+  const { ctx } = setup();
+  ctx.alertsJson = { features: [{ properties: { event: 'Wind Advisory', severity: 'Moderate', status: 'Actual', messageType: 'Alert' } }] };
+  await ctx.loadNwsAlerts();
+  assert.match(ctx.alertsEl.innerHTML, /Wind Advisory/);
+  ctx.alertsEl = { innerHTML: '', querySelectorAll: () => [] }; // e.g. the page skeleton was rebuilt
+  ctx.renderNwsAlerts();
+  assert.match(ctx.alertsEl.innerHTML, /Wind Advisory/);
 });

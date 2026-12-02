@@ -41,7 +41,9 @@ location they were requested for and discarded if the location changed meanwhile
 clears the old warnings and the 45 s reuse gate; the in-memory Visual Crossing fallback is limited to
 12 h; the minute check no longer closes an open Details; space weather, launches, ISS, history (30 s)
 and ENSO requests have time limits. 116/116; each of the 6 fixes fails a test when reverted; a local
-browser load shows every section and no console errors.
+browser load shows every section and no console errors. Third round: a late answer for an old location
+is not saved (one slot per source), changing location also drops the in-memory Visual Crossing copy,
+and the banner memo lives on its element. 119/119.
 **Next action:** PR review, then merge on the user's approval, production check, tag v1.10.0.
 
 ## Previous milestone: v1.9.0 Open-Meteo load control

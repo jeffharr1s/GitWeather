@@ -721,6 +721,7 @@ async function submitZipChange(){
 async function changeLocation(lat,lon,cityLabel){
   userLat=lat;userLon=lon;
   lastForecastFetchTs=0; // the 45 s reuse gate is for the old location
+  vcDataTs=0; // so is the in-memory Visual Crossing fallback
   nwsAlerts=[];nwsAlertsFor='';renderNwsAlerts(); // never show the old location's warnings
   localStorage.setItem('wk_lat',lat);localStorage.setItem('wk_lon',lon);localStorage.setItem('wk_city',cityLabel);
   localStorage.removeItem(HIST_CACHE_KEY); // historical archive is location-specific — old cache would be wrong here
@@ -3230,7 +3231,9 @@ async function loadSource(source,{useSaved,fetchRaw,norm,onFail,trim=x=>x}){
   }
   try{
     const raw=await fetchRaw();if(raw==null)return null;
-    const s=norm(raw);saveSource(source,trim(raw),Date.now(),lat,lon);log('ok',source,'OK');
+    const s=norm(raw);log('ok',source,'OK');
+    // Each source has one saved slot: a late answer for a location no longer selected must not replace the new one's copy.
+    if(lat===userLat&&lon===userLon)saveSource(source,trim(raw),Date.now(),lat,lon);
     return{s,ts:Date.now(),live:true};
   }catch(e){onFail(e);return null}
 }
@@ -3238,7 +3241,7 @@ function timeLabel(t){return new Date(t).toLocaleTimeString('en-US',{hour:'numer
 
 // Official NWS watches, warnings and advisories for this point (free, no key).
 const NWS_SEVERITY_RANK={Extreme:0,Severe:1,Moderate:2,Minor:3};
-let nwsAlerts=[],nwsAlertsFor='',nwsHtmlShown='';
+let nwsAlerts=[],nwsAlertsFor='';
 function nwsAlertLive(p,now=Date.now()){const end=Date.parse(p.ends||p.expires||'');return !Number.isFinite(end)||end>now}
 function pickNwsAlerts(json,now=Date.now()){
   const seen=new Set();
@@ -3265,9 +3268,9 @@ function nwsAlertsHtml(alerts,lat,lon){
 function renderNwsAlerts(){
   const el=document.getElementById('nwsAlerts');if(!el)return;
   const html=nwsAlertsHtml(nwsAlerts.filter(a=>nwsAlertLive(a)),userLat,userLon);
-  if(html===nwsHtmlShown)return; // the minute check must not close a Details the user opened
+  if(el.nwsHtml===html)return; // the minute check must not close a Details the user opened (memo lives on the element)
   const open=new Set([...el.querySelectorAll('.alert-banner.nws')].filter(b=>b.querySelector('details[open]')).map(b=>b.dataset.event));
-  el.innerHTML=html;nwsHtmlShown=html;
+  el.innerHTML=html;el.nwsHtml=html;
   el.querySelectorAll('.alert-banner.nws').forEach(b=>{const d=b.querySelector('details');if(d&&open.has(b.dataset.event))d.open=true});
 }
 async function loadNwsAlerts(){
