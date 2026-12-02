@@ -111,7 +111,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
-| 1.10.0 | Faster loading: parallel source requests with 10 s limits, saved copies across reloads (Visual Crossing at most once per 3 h), NWS warnings banner |
+| 1.10.0 | Faster loading: parallel source requests with 10 s limits, saved copies across reloads (Visual Crossing at most once per 3 h), NWS warnings banner. Merged `fcf28af`, production verified and tagged 2026-12-02 |
 | 1.9.0 | Open-Meteo load control: debounced and cached radar grids (48 points), no hidden-tab refreshes, shared pause with on-page reasons, per-point usage meter. Merged `1f1e065`, production verified and tagged 2026-12-02 |
 | 1.8.0 | Default radar Rain timeline: two hours back, ten hours ahead with labeled model forecasts |
 | 1.7.0 | Cleaner Today charts: weekday heading, short time labels and rolling 12-hour window starting two hours back |

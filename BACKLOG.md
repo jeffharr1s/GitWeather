@@ -4,7 +4,8 @@ Deferred ideas, labeled per the MVP rule. Not scheduled until moved into PLAN.md
 
 ## Later
 
-- **Fix or drop OpenWeatherMap**: PR 22 reported HTTP 401 (key not active/invalid). Needs a valid key from the user, or remove it from the consensus and the temp/cloud radar layers. Small.
+- **Fix or drop OpenWeatherMap**: PR 22 reported HTTP 401 (key not active/invalid). On 2026-12-02 the live page loaded it without errors (key now accepted), so this may be done; confirm over a few days before closing. Small.
+- **Say when the NWS warnings check failed**: today a failed check and "no warnings" both show nothing. A small "couldn't check NWS warnings" note would tell them apart (CodeRabbit, PR 32). Small.
 - **NWS warnings in Telegram**: have the watcher send new NWS warnings for the location (same `alerts/active?point=` call the page uses). Small; reuses the watcher.
 - **Cache Open-Meteo on Vercel**: a serverless function with edge caching so all devices share one copy. Only if v1.9.0's load control isn't enough. Medium.
 - **Snap radar grids to a coarse lattice**: small pans would then reuse the cached grid. Small; only if usage is still high.
