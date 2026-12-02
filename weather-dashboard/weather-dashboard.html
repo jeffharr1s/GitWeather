@@ -2113,6 +2113,7 @@ async function fetchOmGrid(url,cost){
   omGridCache.set(key,{ts:now,data:d});
   return d;
 }
+function forgetOmGrid(url){if(url)for(const k of omGridCache.keys())if(k.endsWith(' '+url))omGridCache.delete(k)}
 // --- end Open-Meteo load control ---
 async function fetchOM(lat,lon){
   log('info','Open-Meteo','Fetching 16-day forecast');
@@ -2813,9 +2814,10 @@ async function loadRainFcGrid(rf){
     lats.push((b.getSouth()+(b.getNorth()-b.getSouth())*r/(rows-1)).toFixed(3));
     lons.push((b.getWest()+(b.getEast()-b.getWest())*c/(cols-1)).toFixed(3));
   }
-  const token=++rf.token;
+  const token=++rf.token;let url='';
   try{
-    const d=await fetchOmGrid(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=precipitation&forecast_days=3&timeformat=unixtime`,omCost(rows*cols,1,3));
+    url=`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=precipitation&forecast_days=3&timeformat=unixtime`;
+    const d=await fetchOmGrid(url,omCost(rows*cols,1,3));
     if(rf.stopped||token!==rf.token)return;
     const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=times.findIndex(x=>x>=t0);
     if(start<0||d.length!==rows*cols||times.length-start<RAIN_FC_HOURS+1)throw new Error('Rain forecast grid has no current coverage or is incomplete');
@@ -2830,6 +2832,7 @@ async function loadRainFcGrid(rf){
     if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
     else setRainFcTime(rf.t);
   }catch(e){
+    forgetOmGrid(url); // never serve a rejected grid again from the cache
     if(rf.stopped||token!==rf.token)return;
     rf.grid=null;rf.ctx.clearRect(0,0,rf.canvas.width,rf.canvas.height);
     log('err','Rain forecast map','Grid fetch failed',e.message);
@@ -3945,7 +3948,8 @@ async function fetchBigForces(force){
   // Coerce feed values to numbers: they're interpolated into HTML, so nothing but numbers gets through.
   const num=v=>v==null||v===''||!isFinite(Number(v))?null:Number(v);
   const data={pts,wind:Array.isArray(wind)?wind:null,marine,sw:{speed:num(swSpeed?.[0]?.proton_speed),bt:num(swMag?.[0]?.bt),bz:num(swMag?.[0]?.bz_gsm)}};
-  bpCache={ts:Date.now(),data};
+  // Missing Open-Meteo data (paused or failed) is cached for 2 minutes, not 20, so it comes back soon after.
+  bpCache={ts:data.wind&&data.marine?Date.now():Date.now()-18*60000,data};
   if(cachedCon)renderMetrics();
   return data;
 }

@@ -215,3 +215,16 @@ test('a pause set seconds later by a shorter failure keeps the longer expiry', (
   context.setCooldown('Open-Meteo', 429, 2); // per-minute limit: 2 min
   assert.equal(context.apiCooldown['Open-Meteo'].until, daily);
 });
+
+test('a grid rejected as incomplete is dropped from the cache', async () => {
+  const { context, calls } = setup();
+  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
+  context.forgetOmGrid('https://api.open-meteo.com/grid');
+  await context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
+  assert.equal(calls.length, 2);
+  assert.ok(between('async function loadRainFcGrid(', 'function startRainFc(').includes('}catch(e){\n    forgetOmGrid(url);'));
+});
+
+test('Big forces caches missing Open-Meteo data for 2 minutes instead of 20', () => {
+  assert.match(between('async function fetchBigForces(', 'async function renderBigForces('), /bpCache=\{ts:data\.wind&&data\.marine\?Date\.now\(\):Date\.now\(\)-18\*60000,data\}/);
+});
