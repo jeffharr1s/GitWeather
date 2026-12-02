@@ -1,6 +1,6 @@
 # PLAN.md
 
-## Active milestone: v1.10.0 Faster loading and NWS warnings
+## Latest milestone (released): v1.10.0 Faster loading and NWS warnings
 
 **Outcome:** The forecast loads faster and spends less quota, and official NWS warnings show at the top.
 1. All five forecast sources are requested at the same time, each with a 10 s limit, and the other
@@ -18,7 +18,7 @@
 | Parallel source fetches with per-request timeouts; parallel start-up loads | done |
 | Save raw source answers; reuse on load (VC also on Refresh); 12 h VC fallback | done |
 | NWS warnings banner (filter expired/test/cancelled, sort by severity, escape text) | done |
-| Tests, browser check, docs, PR | in_progress |
+| Tests, browser check, docs, PR | done |
 
 **Acceptance:** a reload within 30 min sends no forecast requests and shows the same sources; a
 source that hangs is dropped after 10 s while the rest render; Visual Crossing is called at most
@@ -49,7 +49,14 @@ auto-refresh skips its redraw, and only the newest warnings check may change the
 Refresh all skip their forecast redraw if the location changed while loading (fetchForecastHere). 122/122.
 Sixth round: Refresh all also skips Sun/Moon/Tides/Sky/Big forces then (Big forces redraws the metric
 cards), and a live success clears its provider pause on arrival again, not after the slowest source. 124/124.
-**Next action:** PR review, then merge on the user's approval, production check, tag v1.10.0.
+**Released (2026-12-02):** PR 32 merged as `fcf28af` (124/124 tests on its head `564310b` before merging); Vercel production deploy of
+`fcf28af`: `success` at 2026-12-02T09:49:25Z. Live page shows `APP_VERSION='1.10.0'`, SHA-256 identical to `main`'s
+file; `/HANDOFF.md`, `/PROJECT.md`, `/PLAN.md`, `/AGENTS.md`, `/README.md`, `/tests/*` and `/weather-dashboard/watcher/*`
+return 404. In Chrome with the user's keys: OpenWeatherMap, Tomorrow.io, Open-Meteo and NWS requests started within
+4 ms of each other; Visual Crossing was skipped by its daily cap (768/1000 already used that day, before saved copies
+existed); a reload sent no forecast requests (all 4 from saved copies, 14 charts, no errors). Annotated tag `v1.10.0`
+pushed at `fcf28af`.
+**Next action:** none for this milestone. Pick the next item from BACKLOG.md with the user.
 
 ## Previous milestone: v1.9.0 Open-Meteo load control
 
