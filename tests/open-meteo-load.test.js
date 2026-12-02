@@ -252,3 +252,50 @@ test('Big forces reuses full data for 20 minutes but missing Open-Meteo data for
     assert.ok(requests > first, `refetched after ${reuseUntilMin} min`);
   }
 });
+
+test('a late, older grid response never replaces or evicts a newer cached copy', async () => {
+  const { context, calls, advance } = setup();
+  const pending = [];
+  context.fetch = url => { calls.push(url); return new Promise(resolve => pending.push(resolve)); };
+  const older = context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
+  advance(1000);
+  const newer = context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
+  pending[1]({ ok: true, json: async () => [{ v: 'newer' }] });
+  await newer;
+  pending[0]({ ok: true, json: async () => [{ v: 'older' }] });
+  const olderData = await older;
+  context.forgetOmGrid('https://api.open-meteo.com/grid', olderData); // older load rejects its own data
+  const again = await context.fetchOmGrid('https://api.open-meteo.com/grid', 48);
+  assert.equal(again[0].v, 'newer');
+  assert.equal(calls.length, 2);
+});
+
+test('the end of an Open-Meteo pause reloads what it blanked, once, when the tab is visible', () => {
+  const timers = [];
+  const context = {
+    apiCooldown: {}, API_LIMITS: { 'Open-Meteo': { cooldownMin: 5, note: '' } }, log() {}, renderSourceNotice() {},
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {},
+    omResume() {}, omResumeTimer: null,
+  };
+  vm.createContext(context);
+  vm.runInContext(between('function setCooldown(', 'function isOnCooldown('), context);
+  context.setCooldown('Open-Meteo', 429, 2);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 2 * 60000 + 1000);
+  context.setCooldown('NOAA/NWS', 0);
+  assert.equal(timers.length, 1); // only Open-Meteo schedules a resume
+
+  const loads = [];
+  const resume = {
+    document: { hidden: false }, renderSourceNotice() {}, renderBigForces: f => loads.push('big' + f),
+    loadRainFcGrid: () => loads.push('rain'), loadWindGrid: () => loads.push('wind'),
+    rainFc: { grid: null }, windField: { grid: {} }, bpCache: { data: { wind: null, marine: {} } },
+  };
+  vm.createContext(resume);
+  vm.runInContext(html.match(/function omResume\(\)\{[\s\S]*?\n\}/)[0], resume);
+  resume.omResume();
+  assert.deepEqual(loads, ['rain', 'bigtrue']); // wind already had a grid
+  resume.document.hidden = true;
+  resume.omResume();
+  assert.equal(loads.length, 2);
+});

@@ -399,6 +399,7 @@ function setCooldown(source,httpStatus,overrideMin){
   if(apiCooldown[source]&&apiCooldown[source].until>until)return;
   apiCooldown[source]={until,httpStatus,waitMin};
   renderSourceNotice();
+  if(source==='Open-Meteo'&&typeof omResume==='function'){clearTimeout(omResumeTimer);omResumeTimer=setTimeout(omResume,until-Date.now()+1000)}
   const etaStr=new Date(until).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
   log('err',source,`COOLDOWN: Skipping for ${waitMin} min (until ~${etaStr})`,
     `HTTP ${httpStatus}. ${info.note} Failed calls DO count against your daily quota — won't retry until cooldown expires.`);
@@ -2109,11 +2110,23 @@ async function fetchOmGrid(url,cost){
   // A 200 with a broken body (HTML error page, truncated JSON) pauses like any other failure.
   let d;try{d=await res.json()}catch(e){setCooldown('Open-Meteo',0);throw e}
   if(!Array.isArray(d))d=[d];
-  if(omGridCache.size>=8)omGridCache.clear();
-  omGridCache.set(key,{ts:now,data:d});
+  // Overlapping loads of the same grid: an older request finishing late must not replace a newer copy.
+  const cur=omGridCache.get(key);
+  if(!cur||cur.ts<=now){if(omGridCache.size>=8)omGridCache.clear();omGridCache.set(key,{ts:now,data:d})}
   return d;
 }
-function forgetOmGrid(url){if(url)for(const k of omGridCache.keys())if(k.endsWith(' '+url))omGridCache.delete(k)}
+// Drop a cached grid a loader rejected, but only that exact response: a newer copy fetched meanwhile stays.
+function forgetOmGrid(url,data){if(url&&data)for(const [k,v] of omGridCache)if(k.endsWith(' '+url)&&v.data===data)omGridCache.delete(k)}
+// When an Open-Meteo pause ends, reload what it blanked so "retrying at" is true, instead of waiting for
+// the next 30-minute tick. A hidden tab skips this; the visibilitychange handler catches up on return.
+var omResumeTimer=null; // var, not let: setCooldown (defined earlier) can read it without a temporal-dead-zone error
+function omResume(){
+  renderSourceNotice();
+  if(document.hidden)return;
+  if(rainFc&&!rainFc.grid)loadRainFcGrid(rainFc);
+  if(windField&&!windField.grid)loadWindGrid(windField);
+  if(bpCache.data&&!(bpCache.data.wind&&bpCache.data.marine))renderBigForces(true);
+}
 // --- end Open-Meteo load control ---
 async function fetchOM(lat,lon){
   log('info','Open-Meteo','Fetching 16-day forecast');
@@ -2656,9 +2669,10 @@ async function loadWindGrid(wf){
     lats.push((b.getSouth()+(b.getNorth()-b.getSouth())*r/(rows-1)).toFixed(3));
     lons.push((b.getWest()+(b.getEast()-b.getWest())*c/(cols-1)).toFixed(3));
   }
-  const token=++wf.token;
+  const token=++wf.token;let url='',d=null;
   try{
-    const d=await fetchOmGrid(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m&past_days=1&forecast_days=3&timeformat=unixtime&wind_speed_unit=mph`,omCost(rows*cols,2,4));
+    url=`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m&past_days=1&forecast_days=3&timeformat=unixtime&wind_speed_unit=mph`;
+    d=await fetchOmGrid(url,omCost(rows*cols,2,4));
     if(wf.stopped||token!==wf.token)return;
     const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=Math.max(0,times.findIndex(x=>x>=t0));
     const pastHours=Math.min(2,start);
@@ -2676,6 +2690,7 @@ async function loadWindGrid(wf){
     setWindTime(wf.t);
     if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
   }catch(e){
+    forgetOmGrid(url,d); // a response that failed to decode is not reused from the cache
     log('err','Wind map','Wind grid fetch failed',e.message);
     if(!wf.stopped&&token===wf.token&&!wf.grid&&currentRadarType==='wind_new')setRadarTimeLabel(`Wind unavailable: ${cooldownReason('Open-Meteo')||'Open-Meteo did not respond'}`);
   }
@@ -2814,10 +2829,10 @@ async function loadRainFcGrid(rf){
     lats.push((b.getSouth()+(b.getNorth()-b.getSouth())*r/(rows-1)).toFixed(3));
     lons.push((b.getWest()+(b.getEast()-b.getWest())*c/(cols-1)).toFixed(3));
   }
-  const token=++rf.token;let url='';
+  const token=++rf.token;let url='',d=null;
   try{
     url=`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=precipitation&forecast_days=3&timeformat=unixtime`;
-    const d=await fetchOmGrid(url,omCost(rows*cols,1,3));
+    d=await fetchOmGrid(url,omCost(rows*cols,1,3));
     if(rf.stopped||token!==rf.token)return;
     const times=d[0].hourly.time,t0=Math.floor(Date.now()/3600000)*3600,start=times.findIndex(x=>x>=t0);
     if(start<0||d.length!==rows*cols||times.length-start<RAIN_FC_HOURS+1)throw new Error('Rain forecast grid has no current coverage or is incomplete');
@@ -2832,7 +2847,7 @@ async function loadRainFcGrid(rf){
     if(currentRadarType==='precipitation_new')setRadarTimelineTime(radarTimelineMinutes);
     else setRainFcTime(rf.t);
   }catch(e){
-    forgetOmGrid(url); // never serve a rejected grid again from the cache
+    forgetOmGrid(url,d); // never serve a rejected grid again from the cache
     if(rf.stopped||token!==rf.token)return;
     rf.grid=null;rf.ctx.clearRect(0,0,rf.canvas.width,rf.canvas.height);
     log('err','Rain forecast map','Grid fetch failed',e.message);

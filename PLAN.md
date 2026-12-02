@@ -21,13 +21,15 @@ shows real Open-Meteo usage. Supersedes PR 22 (its three commits are included).
 only, ≈ 7,100/day worst case in Monitor mode left on 24 h (all layers, its 10-minute Refresh all, archive),
 was ≈ 31,000+; a burst of pans costs one grid; layer toggles and Refresh all reuse the cache; a
 paused Open-Meteo sends no requests and every affected card names the reason and retry time.
-**Validation (repo root, 2026-12-01):** `node --test tests/*.test.js` 83/83 pass (11 new in
+**Validation (repo root, 2026-12-02):** `node --test tests/*.test.js` 93/93 pass (21 new in
 `tests/open-meteo-load.test.js`); both inline scripts compile with `vm.Script`; `git diff --check`
 clean. Browser (local server): page load sent 5 Open-Meteo requests costing 323 (incl. 261 for the
 uncached archive); 5 quick pans → 1 grid; wind on → 1 grid; wind off/on, radar-frame refresh and
 Refresh all → 0 grids; simulated 429 → 0 requests, notice, radar label and Big forces showed
 "Open-Meteo limit reached, retrying at …"; no console errors. Hidden-tab pause is covered by
-static tests only.
+static tests only. Re-checked after review fixes (2026-12-02): 5 pans → 1 grid, wind on → 1,
+frame refresh → 0, and a simulated short pause cleared its notice and reloaded the blanked rain grid on
+its own; no console errors.
 **Next action:** review and merge the PR (user), then check the production deploy and tag v1.9.0.
 
 ## Previous milestone: Rolling 12-hour radar
