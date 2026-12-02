@@ -163,3 +163,31 @@ test('cooldown reasons are plain language and the notice lists only active coold
   context.renderSourceNotice();
   assert.equal(context.el.innerHTML, '');
 });
+
+test('a later, shorter failure never shortens an active pause', () => {
+  const context = { apiCooldown: {}, API_LIMITS: { 'Open-Meteo': { cooldownMin: 5, note: '' } }, log() {}, renderSourceNotice() {} };
+  vm.createContext(context);
+  vm.runInContext(between('function setCooldown(', 'function isOnCooldown('), context);
+  context.setCooldown('Open-Meteo', 429);
+  const daily = context.apiCooldown['Open-Meteo'].until;
+  context.setCooldown('Open-Meteo', 0);
+  assert.equal(context.apiCooldown['Open-Meteo'].until, daily);
+  assert.equal(context.apiCooldown['Open-Meteo'].httpStatus, 429);
+});
+
+test('Big forces Open-Meteo timeouts and unreadable bodies start the shared pause, NOAA ones do not', async () => {
+  const body = between('  const j=async u=>{', "  // Open-Meteo pressure/wind");
+  const run = async (url, fetchImpl) => {
+    const context = { cooldowns: [], AbortSignal, OM_TIMEOUT_MS: 10000, fetch: fetchImpl, omFailed: async () => { throw new Error('HTTP'); } };
+    context.setCooldown = (s, st) => context.cooldowns.push(st);
+    vm.createContext(context);
+    vm.runInContext(body.replace('const j=', 'globalThis.j='), context);
+    await assert.rejects(context.j(url));
+    return context.cooldowns;
+  };
+  const timeout = async () => { throw new Error('timeout'); };
+  const badJson = async () => ({ ok: true, json: () => Promise.reject(new SyntaxError('bad')) });
+  assert.deepEqual(await run('https://api.open-meteo.com/v1/forecast', timeout), [0]);
+  assert.deepEqual(await run('https://marine-api.open-meteo.com/v1/marine', badJson), [0]);
+  assert.deepEqual(await run('https://services.swpc.noaa.gov/x.json', timeout), []);
+});

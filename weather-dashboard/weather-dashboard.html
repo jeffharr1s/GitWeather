@@ -395,6 +395,8 @@ function setCooldown(source,httpStatus,overrideMin){
   if(httpStatus===429)waitMin=60;  // rate limited, wait 1hr
   if(overrideMin)waitMin=overrideMin;
   const until=Date.now()+waitMin*60000;
+  // Parallel requests can fail differently (e.g. a daily-limit 429 and a timeout): never shorten a longer pause.
+  if(apiCooldown[source]&&apiCooldown[source].until>until)return;
   apiCooldown[source]={until,httpStatus,waitMin};
   renderSourceNotice();
   const etaStr=new Date(until).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
@@ -3919,7 +3921,13 @@ const bpDir=d=>d==null||isNaN(d)?'–':windDir(((d%360)+360)%360);
 async function fetchBigForces(force){
   if(!force&&bpCache.data&&Date.now()-bpCache.ts<20*60000)return bpCache.data;
   const pts=BP_POINTS.map(p=>p.k==='home'?{...p,lat:userLat,lon:userLon}:p);
-  const j=async u=>{const r=await fetch(u,{signal:AbortSignal.timeout(OM_TIMEOUT_MS)});if(!r.ok){if(u.includes('open-meteo.com'))await omFailed(r);throw new Error('HTTP '+r.status)}return r.json()};
+  // Open-Meteo timeouts, error statuses and unreadable bodies all start the shared pause; NOAA failures don't.
+  const j=async u=>{
+    const isOM=u.includes('open-meteo.com'),pause=e=>{if(isOM)setCooldown('Open-Meteo',0);throw e};
+    const r=await fetch(u,{signal:AbortSignal.timeout(OM_TIMEOUT_MS)}).catch(pause);
+    if(!r.ok){if(isOM)await omFailed(r);throw new Error('HTTP '+r.status)}
+    return r.json().catch(pause);
+  };
   // Open-Meteo pressure/wind (one call per point) and marine (one call) share the Open-Meteo quota and pause.
   const omOk=!isOnCooldown('Open-Meteo');
   if(omOk)recordApiUsage('Open-Meteo',omCost(pts.length,7,3)+1);
