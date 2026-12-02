@@ -570,6 +570,11 @@ function rangeHourLabel(ts,hours){
   const d=new Date(ts),h=fmtH(String(d.getHours()).padStart(2,'0')+':00');
   return hours>24?`${d.toLocaleDateString('en-US',{weekday:'short'})} ${h}`:h;
 }
+function rangeEndText(what,list,hours,now=Date.now()){
+  if(!list.length)return'';
+  const lastTs=list[list.length-1].timestamp;
+  return lastTs<hourStartMs(now)+(hours-1)*3600000?`The ${what} forecast ends ${rangeHourLabel(lastTs,hours)}.`:'';
+}
 // --- end popup range ---
 // --- WIND / RAIN DETAIL (same chart, enlarged, in the modal) ---
 // Full write-up for the rain alert/metric card click-through: the glance-level banner only has room
@@ -1823,8 +1828,7 @@ async function openAqiDetail(currentAqiVal){
     const shown=entriesInRange(list,hours);
     const labels=shown.map(e=>rangeHourLabel(e.timestamp,hours));
     const vals=shown.map(e=>owmAqi(e.main.aqi,e.components));
-    const lastTs=list[list.length-1].timestamp;
-    document.getElementById('aqiRangeNote').textContent=lastTs<hourStartMs(Date.now())+(hours-1)*3600000?`The AQI forecast ends ${rangeHourLabel(lastTs,hours)}.`:'';
+    document.getElementById('aqiRangeNote').textContent=rangeEndText('AQI',list,hours);
     if(charts.aqiForecast)charts.aqiForecast.destroy();
     charts.aqiForecast=new Chart(document.getElementById('aqiForecastChart'),{type:'bar',data:{labels,datasets:[{label:'AQI',data:vals,backgroundColor:vals.map(v=>getAqiLabel(v).c+'aa'),borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',font:{size:10}}}}}});
     });
@@ -1865,17 +1869,20 @@ function openUvDetail(){
     <div id="uvRangeModal" class="detail-range" role="group" aria-label="Chart range"></div>
     <div style="font-size:12px;opacity:0.55;margin-bottom:4px">Click any bar for what that hour's UV means for your skin.</div>
     <div class="chart-container" style="height:200px"><canvas id="uvChart"></canvas></div>
+    <div id="uvRangeNote" class="detail-range-note"></div>
     <div id="uvHourDetail" style="margin-top:16px"></div>`;
   document.getElementById('dayModalBackdrop').classList.add('active');
   // Start on the current hour if the sun's doing anything, otherwise on the peak.
   const nowH=new Date().getHours(),cur=cachedUV.find(u=>new Date(u.time).getHours()===nowH);
   const showHour=e=>{document.getElementById('uvHourDetail').innerHTML=uvHourDetailHtml(e)};
   showHour(cur&&cur.uv>=1?cur:peakEntry);
-  const all=(cachedSources.find(x=>x.source==='Open-Meteo')?.chartHourly||[]).filter(h=>h.uv!=null);
+  const model=(cachedSources.find(x=>x.source==='Open-Meteo')?.chartHourly||[]).filter(h=>h.uv!=null);
+  const all=model.length?model:cachedUV.map(u=>({timestamp:new Date().setHours(parseInt(u.time),0,0,0),uv:u.uv}));
   setTimeout(()=>buildRangeButtons('uvRangeModal',hours=>{
     if(charts.uv)charts.uv.destroy();
-    const list=all.length?entriesInRange(all,hours).map(h=>{const d=new Date(h.timestamp),today=d.toDateString()===new Date().toDateString();
-      return{time:String(d.getHours()).padStart(2,'0')+':00',uv:Math.round(h.uv*10)/10,label:rangeHourLabel(h.timestamp,hours),day:today?'':d.toLocaleDateString('en-US',{weekday:'long'})}}):cachedUV.map(u=>({...u,label:fmtH(u.time)}));
+    const list=entriesInRange(all,hours).map(h=>{const d=new Date(h.timestamp),today=d.toDateString()===new Date().toDateString();
+      return{time:String(d.getHours()).padStart(2,'0')+':00',uv:Math.round(h.uv*10)/10,label:rangeHourLabel(h.timestamp,hours),day:today?'':d.toLocaleDateString('en-US',{weekday:'long'})}});
+    document.getElementById('uvRangeNote').textContent=rangeEndText('UV',all,hours);
     const labels=list.map(u=>u.label),vals=list.map(u=>u.uv);
     charts.uv=new Chart(document.getElementById('uvChart'),{type:'bar',data:{labels,datasets:[{label:'UV index',data:vals,backgroundColor:vals.map(v=>getUvLabel(v).c+'aa'),borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,
       // intersect:false so clicking anywhere in an hour's column works, even above a short bar.

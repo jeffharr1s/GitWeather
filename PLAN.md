@@ -11,7 +11,7 @@ opens on 1 day, with 2 days and Week buttons. A note names sources whose hourly 
 | Range buttons, coverage note, tests, browser check | done |
 | PR review, merge on the user's approval, production check, tag v1.11.0 | in_progress |
 
-**Validation (repo root, 2026-12-02):** `node --test tests/*.test.js` 130/130 (6 new in `tests/detail-range.test.js`).
+**Validation (repo root, 2026-12-02):** `node --test tests/*.test.js` 131/131 (7 new in `tests/detail-range.test.js`).
 Browser (local server, no keys): temperature, rain, wind, humidity 24/48/156 hours; UV 24/48/168; air quality 24/48/96
 (sample data); each reopens on 1 day; no console errors.
 **Next action:** PR review, then merge on the user's approval.

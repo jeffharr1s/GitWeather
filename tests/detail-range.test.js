@@ -93,3 +93,13 @@ test('humidity chart cuts every line to the chosen hours', () => {
   assert.equal(cfg.data.labels.length, 24);
   assert.deepEqual(Array.from(cfg.data.datasets, d => d.data.length), [24, 24, 24]);
 });
+
+test('AQI and UV say when their forecast ends before the range', () => {
+  const { ctx } = setup();
+  const now = new Date(2026, 11, 2, 6, 40).getTime(), h0 = new Date(2026, 11, 2, 6).getTime();
+  const list = Array.from({ length: 48 }, (_, i) => ({ timestamp: h0 + i * 3600000 }));
+  assert.equal(ctx.rangeEndText('UV', list, 48, now), '');
+  assert.equal(ctx.rangeEndText('UV', list, 168, now), 'The UV forecast ends Fri 5am.');
+  assert.equal(ctx.rangeEndText('UV', [], 168, now), '');
+  assert.match(html, /uvRangeNote'\)\.textContent=rangeEndText\('UV',all,hours\)/);
+});
