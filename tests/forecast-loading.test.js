@@ -284,3 +284,18 @@ test('an NWS warning is re-checked against its end time every minute without a n
   ctx.renderNwsAlerts();
   assert.equal(ctx.alertsEl.innerHTML, '');
 });
+
+test('the "updated" label ignores a Visual Crossing copy kept on purpose, but shows older copies of the rest', async () => {
+  const { ctx, save, resolveAll } = setup();
+  save('Visual Crossing', 120);
+  const done = ctx.fetchForecastData(true, false);
+  await settle();
+  resolveAll();
+  await done;
+  assert.equal(ctx.forecastTime, 'now');
+
+  const reload = setup();
+  SOURCES.forEach(s => reload.save(s, 10));
+  await reload.ctx.fetchForecastData(true, true);
+  assert.match(reload.ctx.forecastTime, /^data from /);
+});

@@ -3322,7 +3322,10 @@ async function fetchForecastData(includeVC=true,useSaved=false){
     if(vc){got.push(vc);log('info','Visual Crossing',`Using its copy from ${timeLabel(vc.ts)}.`)}
   }
   if(!got.length){log('err','Dashboard','No sources returned data. All APIs may be on cooldown.');return false}
-  const sources=got.map(r=>r.s),oldest=Math.min(...got.map(r=>r.ts));
+  // The "updated" label follows the other sources: Visual Crossing's copy is kept up to 3 h by design
+  // (its own age is in the Debug log), and would otherwise make a fresh load look stale.
+  const timed=got.filter(r=>r.s.source!=='Visual Crossing');
+  const sources=got.map(r=>r.s),oldest=Math.min(...(timed.length?timed:got).map(r=>r.ts));
   cachedSources=sources;cachedCon=consensus(sources);cachedAqi=aqi;
   forecastTime=Date.now()-oldest>60000?`data from ${timeLabel(oldest)}`:ts();
   lastForecastFetchTs=Date.now();

@@ -34,7 +34,8 @@ Advisory, from elsewhere) rendered as red and amber banners with end time, detai
 **Review fixes (PR 32):** reused NWS and Tomorrow.io copies now drop past hours (their normalizers
 keep the first hour as-is, so a copy crossing an hour boundary was one hour behind); the Visual
 Crossing fallback works across midnight by dropping past days; expired warnings are removed every
-minute. `node --test tests/*.test.js` 110/110; each fix fails a test when reverted.
+minute; the "updated" label ignores the Visual Crossing copy kept on purpose. `node --test tests/*.test.js`
+111/111; each fix fails a test when reverted.
 **Next action:** PR review, then merge on the user's approval, production check, tag v1.10.0.
 
 ## Previous milestone: v1.9.0 Open-Meteo load control
