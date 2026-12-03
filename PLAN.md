@@ -1,6 +1,6 @@
 # PLAN.md
 
-## Active milestone: v1.13.0 Storm Mode
+## Latest milestone (released): v1.13.0 Storm Mode
 
 **Outcome:** one button follows incoming rain on live NOAA radar: distance, direction, arrival range, voice countdown
 (20, 15, 10, then each mile; status every 15 minutes), color/pulse alerts, and Telegram/Pushover/browser messages at
@@ -14,7 +14,7 @@ distance), Telegram bot tracking (later). **Anti-goal:** guessing when radar is 
 | Radar reading, tracking, announcements, tests | done |
 | Storm screen, auto-refresh, alerts, browser check with live radar | done |
 | Replay of real scans (last 2 hours, nearby points) | done |
-| PR review, merge on the user's approval, production check, tag v1.13.0 | todo |
+| PR review, merge on the user's approval, production check, tag v1.13.0 | done |
 
 **Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 154/154 (22 new in `tests/storm-mode.test.js`);
 both inline scripts compile. Browser (local server, no keys): live MRMS frames loaded and
@@ -24,7 +24,12 @@ for two nearby points ran end to end and exposed absurd arrival times for slow s
 replayed arrival times still jumped between 36 and 62 minutes for one slow shower. Two HTTP 429 console errors during
 heavy reload/replay testing were not traced to a service; none in the later run.
 **Not covered:** a real shower tracked all the way to arrival (none available), audible speech, real Telegram/Pushover sends.
-**Next action:** PR review; then try it on the next real shower.
+**Released (2026-12-03):** PR 39 merged as `4163863` (154/154 tests on its head `b97e24d` before merging; Kilo re-reviewed
+that head, Codex only the first commit `38f7c2b`). Vercel production `success` at 2026-12-03T12:35:27Z. Live page shows
+`APP_VERSION='1.13.0'`, SHA-256 identical to `main`'s file; the 8 private paths checked return 404. In Chrome, Storm Mode
+loaded 7 live scans ("no rain within 60 mi"), and Esc restored the layers; no errors in the console, though capture
+began after page load. Messages were blocked during that check. Annotated tag `v1.13.0` pushed at `4163863`.
+**Next action:** use Storm Mode on the next real shower and check distance, arrival time, voice and Telegram (BACKLOG.md).
 
 ## Previous milestone (released): v1.12.0 Date in the header
 

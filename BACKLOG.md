@@ -4,6 +4,7 @@ Deferred ideas, labeled per the MVP rule. Not scheduled until moved into PLAN.md
 
 ## Later
 
+- **Storm Mode on a real shower**: confirm distance, arrival time, audible voice and real Telegram/Pushover messages; tune the 20 dBZ rain cutoff and arrival smoothing if needed. Small.
 - **Storm Mode backup radar**: use Iowa State NEXRAD (5 min, CORS works, checked 2026-12-03) when NOAA MRMS is down. Needs its own color table. Small to medium.
 - **Storm Mode with the page closed**: track in the Telegram bot (needs radar image decoding in Node; PC on). Medium.
 - **Storm Mode automatic start, lightning, hail**: only after it has followed a few real storms. Medium.

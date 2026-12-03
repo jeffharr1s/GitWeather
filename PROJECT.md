@@ -119,7 +119,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
-| 1.13.0 | Storm Mode: live NOAA radar, distance and arrival countdown, voice and alerts (not released yet) |
+| 1.13.0 | Storm Mode: live NOAA radar, distance and arrival countdown, voice and alerts. Merged `4163863`, production verified and tagged 2026-12-03 |
 | 1.10.0 | Faster loading: parallel source requests with 10 s limits, saved copies across reloads (Visual Crossing at most once per 3 h), NWS warnings banner. Merged `fcf28af`, production verified and tagged 2026-12-02 |
 | 1.12.0 | Header shows the weekday and full date under the clock. Merged `fd68610`, production verified and tagged 2026-12-02 |
 | 1.11.0 | Current conditions popups open on 1 day with 2 days / Week buttons. Merged `b3d53fb`, production verified and tagged 2026-12-02 |
