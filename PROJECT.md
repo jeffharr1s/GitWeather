@@ -19,6 +19,12 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     tiles. The window rolls with the local clock. Now/All/Monitor select the current-hour position.
     Wind follows the selected time, including model history across midnight; temperature/cloud
     tiles remain current-only and are labeled accordingly. Optional Rain 48h is unchanged.
+  - Storm Mode (v1.13.0, ⛈ button on the radar): checks NOAA MRMS radar (`opengeo.ncep.noaa.gov` WMS layer
+    `conus_bref_qcd`, keyless, about 2 minutes between scans) every 60 s, also in a hidden tab. The 120-mile image is both
+    the map overlay and what distance is measured from (legend colors to dBZ, 20 dBZ and up counts as rain). Movement
+    comes from comparing scans 10 and 20 minutes apart, or 700 hPa wind when that fails (labeled). Arrival beyond
+    90 minutes gets no countdown; radar over 10 minutes old stops it. Announces and pushes per PLAN.md; turns off after
+    30 dry minutes once rain has passed. One small Open-Meteo call per 15 minutes.
   - "Big forces" card (next to Tides): live Santa Ana gauge (LAX−Tonopah pressure gap + gusts at the passes,
     one multi-point Open-Meteo call), ocean currents + El Niño, solar wind; each tab has a "More" write-up.
   - NOAA/NWS contributes the official U.S. hourly forecast and precipitation probability without an API key.
@@ -113,6 +119,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
+| 1.13.0 | Storm Mode: live NOAA radar, distance and arrival countdown, voice and alerts (not released yet) |
 | 1.10.0 | Faster loading: parallel source requests with 10 s limits, saved copies across reloads (Visual Crossing at most once per 3 h), NWS warnings banner. Merged `fcf28af`, production verified and tagged 2026-12-02 |
 | 1.12.0 | Header shows the weekday and full date under the clock. Merged `fd68610`, production verified and tagged 2026-12-02 |
 | 1.11.0 | Current conditions popups open on 1 day with 2 days / Week buttons. Merged `b3d53fb`, production verified and tagged 2026-12-02 |

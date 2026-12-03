@@ -4,6 +4,10 @@ Deferred ideas, labeled per the MVP rule. Not scheduled until moved into PLAN.md
 
 ## Later
 
+- **Storm Mode backup radar**: use Iowa State NEXRAD (5 min, CORS works, checked 2026-12-03) when NOAA MRMS is down. Needs its own color table. Small to medium.
+- **Storm Mode with the page closed**: track in the Telegram bot (needs radar image decoding in Node; PC on). Medium.
+- **Storm Mode automatic start, lightning, hail**: only after it has followed a few real storms. Medium.
+
 - **Check Visual Crossing's saved copy live**: on 2026-12-02 it was skipped by its daily cap (768/1000) and had no saved copy. On a later local day, open the page once, reload, and look for Visual Crossing's "no request sent" line in the debug log. Don't reset the usage counter to force it. Small.
 - **Close out OpenWeatherMap (was HTTP 401 in PR 22)**: no code change was made, but on 2026-12-02 the forecast and the Temp and Clouds radar layers all worked on the live page (HTTP 200). Keep it; close if it still works after a few days. Small.
 - **More sources in the 2-day/Week popups**: Open-Meteo already sends 16 days of hourly data but only today's hours are used; OpenWeatherMap sends 5 days, cut to 24 h. Using them would make the longer views a real multi-source consensus instead of mostly NOAA/NWS. It also changes alert and rain-timing inputs, so it needs its own tests. Medium.
