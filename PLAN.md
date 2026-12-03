@@ -29,7 +29,8 @@ that head, Codex only the first commit `38f7c2b`). Vercel production `success` a
 `APP_VERSION='1.13.0'`, SHA-256 identical to `main`'s file; the 8 private paths checked return 404. In Chrome, Storm Mode
 loaded 7 live scans ("no rain within 60 mi"), and Esc restored the layers; no errors in the console, though capture
 began after page load. Messages were blocked during that check. Annotated tag `v1.13.0` pushed at `4163863`.
-**Next action:** use Storm Mode on the next real shower and check distance, arrival time, voice and Telegram (BACKLOG.md).
+**Next action:** use Storm Mode on the next real shower and check distance, arrival time, voice and Telegram
+(BACKLOG.md). Without rain, do the Visual Crossing live check (BACKLOG.md) if the daily cap allows it.
 
 ## Previous milestone (released): v1.12.0 Date in the header
 
