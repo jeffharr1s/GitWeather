@@ -37,6 +37,7 @@ body{font-family:'Inter',-apple-system,sans-serif;color:#fff;min-height:100vh;ov
 @keyframes livePulse{0%,100%{opacity:1}50%{opacity:0.3}}
 .header-clock{font-size:30px;font-weight:300;letter-spacing:0.5px;line-height:1;font-variant-numeric:tabular-nums}
 @media (max-width:900px){.header-clock{font-size:22px}}
+.header-date{font-size:14px;opacity:0.7;margin-top:6px}
 .raindrop{position:absolute;width:2px;background:linear-gradient(transparent,rgba(174,194,224,0.6));animation:rain-fall linear infinite}
 @keyframes rain-fall{0%{transform:translateY(-100px);opacity:1}100%{transform:translateY(100vh);opacity:0.3}}
 .cloud{position:absolute;background:rgba(255,255,255,0.15);border-radius:50px;animation:cloud-drift linear infinite}
@@ -239,7 +240,7 @@ body.radar-full-open{overflow:hidden}
 <div class="header">
 <div style="display:flex;align-items:center;gap:28px;flex-wrap:wrap">
 <div><h1>Weather dashboard</h1><div class="location-display" id="locationDisplay">Orange, CA (92869)</div><div id="buildStamp" style="font-size:10px;opacity:0.4;margin-top:2px"></div></div>
-<div class="header-clock" id="headerClock"></div>
+<div><div class="header-clock" id="headerClock"></div><div class="header-date" id="headerDate"></div></div>
 </div>
 <div class="header-buttons">
 <button class="btn btn-primary" id="ref-all" onclick="refreshAll()">↻ Refresh all</button>
@@ -2465,7 +2466,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='1.11.0';
+const APP_VERSION='1.12.0';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -4518,14 +4519,16 @@ function init(){
   }else fetchAllWeather();
   // NO auto-refresh — user controls all refreshes via section buttons
 }
-// Live clock beside the page title — the one piece of data on the page that's never stale by
+// Live clock and date beside the page title — the one piece of data on the page that's never stale by
 // definition, so it's the at-a-glance proof the tab is actually alive and not frozen on an old
 // render, separate from any "last updated" timestamp on individual cards.
-function updateHeaderClock(){
+function updateHeaderClock(now=new Date()){
   const el=document.getElementById('headerClock');if(!el)return;
-  el.textContent=new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'});
+  el.textContent=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'});
+  const date=document.getElementById('headerDate');
+  if(date)date.textContent=now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
 }
-updateHeaderClock();setInterval(updateHeaderClock,1000);
+updateHeaderClock();setInterval(()=>updateHeaderClock(),1000);
 setInterval(updateTodayCharts,60000);
 setInterval(renderSourceNotice,60000); // clears an expired "retrying at" notice
 setInterval(renderNwsAlerts,60000); // drops an NWS warning once its end time passes, without a new request
