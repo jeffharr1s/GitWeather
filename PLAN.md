@@ -1,6 +1,19 @@
 # PLAN.md
 
-## Latest milestone (released): v1.13.0 Storm Mode
+## Active milestone: v2.0.0 version bump
+
+**Outcome:** the header shows v2.0.0, because the user counts Storm Mode as a major release. No behavior change from v1.13.0.
+The `v1.13.0` tag stays where it is.
+
+| Task | State |
+| --- | --- |
+| Version bump, records, tests | done |
+| PR review, merge on the user's approval, production check, tag v2.0.0 | todo |
+
+**Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 154/154.
+**Next action:** merge on the user's approval, verify production, tag, then the Storm Mode check below.
+
+## Previous milestone (released): v1.13.0 Storm Mode
 
 **Outcome:** one button follows incoming rain on live NOAA radar: distance, direction, arrival range, voice countdown
 (20, 15, 10, then each mile; status every 15 minutes), color/pulse alerts, and Telegram/Pushover/browser messages at
@@ -29,7 +42,7 @@ that head, Codex only the first commit `38f7c2b`). Vercel production `success` a
 `APP_VERSION='1.13.0'`, SHA-256 identical to `main`'s file; the 8 private paths checked return 404. In Chrome, Storm Mode
 loaded 7 live scans ("no rain within 60 mi"), and Esc restored the layers; no errors in the console, though capture
 began after page load. Messages were blocked during that check. Annotated tag `v1.13.0` pushed at `4163863`.
-**Next action:** use Storm Mode on the next real shower and check distance, arrival time, voice and Telegram
+**Next action (after v2.0.0):** use Storm Mode on the next real shower and check distance, arrival time, voice and Telegram
 (BACKLOG.md). Without rain, do the Visual Crossing live check (BACKLOG.md) if the daily cap allows it.
 
 ## Previous milestone (released): v1.12.0 Date in the header
