@@ -2851,7 +2851,7 @@ function stormPush(text){
 function stormHandle(s,o){
   if(o.say){s.said=o.say;stormSay(o.say);renderStorm()}
   if(o.push)stormPush(o.say);
-  if(o.end){stormSay('Thirty minutes dry. Storm mode is off.');log('ok','Storm Mode','Off after 30 dry minutes');toggleRadarFullscreen(false)}
+  if(o.end){stormSay('Thirty minutes dry. Storm mode is off.');log('ok','Storm Mode','Off after 30 dry minutes');toggleRadarFullscreen(false);document.getElementById('stormBtn').textContent='⛈ Storm Mode (off: 30 min dry)'}
 }
 function stormSay(text){
   const s=storm;if(!s||!s.voice)return;
@@ -2943,7 +2943,7 @@ function toggleStormVoice(){
   if(!storm.voice&&'speechSynthesis' in window)speechSynthesis.cancel();
   document.getElementById('stormVoiceBtn').textContent=storm.voice?'🔊 Voice on':'🔇 Voice off';
 }
-function testStormAlert(){if(storm)stormHandle(storm,{say:'This is a storm mode test alert.',push:true})}
+function testStormAlert(){if(!storm)return;const t='This is a storm mode test alert.';stormSay(t);stormPush(t)} // leaves the "Last:" line alone
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||!radarMap)return;
   if(document.querySelector('.radar-section.radar-full'))toggleRadarFullscreen(false);else resetRadar();

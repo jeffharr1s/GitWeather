@@ -170,3 +170,45 @@ test('page wiring: button, panel, exit path, slow pulse and reduced motion', () 
   assert.match(html, /animation:stormPulse 2s/);
   assert.match(html, /prefers-reduced-motion:reduce\)\{\.storm-panel/);
 });
+
+// Page functions around a fake page, up to the radar's own Escape handler.
+function page() {
+  const from = html.indexOf('let storm=null;'), to = html.indexOf("document.addEventListener('keydown'", from);
+  assert.ok(from >= 0 && to > from);
+  const els = {}, calls = { push: [], full: [] };
+  const ctx = {
+    Math, Date, Promise, setTimeout, calls, els, notificationsEnabled: false, navigator: {}, window: {},
+    document: { hidden: false, addEventListener() {}, getElementById: id => (els[id] ||= { dataset: {} }) },
+    log() {}, sendPushover: (a, b) => calls.push.push(b), sendTelegram: b => calls.push.push(b),
+    toggleRadarFullscreen: on => { calls.full.push(on); els.stormBtn = { textContent: '⛈ Storm Mode' }; },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(html.slice(start, end) + html.slice(from, to), ctx);
+  vm.runInContext("storm={voice:false,said:'real reading',frames:[],startTs:Date.now(),next:Date.now(),hint:''}", ctx);
+  return ctx;
+}
+
+test('Test alert sends the messages but keeps the last real reading', () => {
+  const ctx = page();
+  vm.runInContext('testStormAlert()', ctx);
+  assert.equal(vm.runInContext('storm.said', ctx), 'real reading');
+  assert.equal(ctx.calls.push.length, 2);
+});
+
+test('the automatic shutdown stays visible on the button', () => {
+  const ctx = page();
+  vm.runInContext('stormHandle(storm,{say:null,push:false,end:true})', ctx);
+  assert.deepEqual(ctx.calls.full, [false]);
+  assert.match(ctx.els.stormBtn.textContent, /off: 30 min dry/);
+});
+
+test('a wake lock granted after Storm Mode ended is released', async () => {
+  const ctx = page();
+  let grant, released = false;
+  ctx.navigator.wakeLock = { request: () => new Promise(r => { grant = r; }) };
+  const pending = vm.runInContext('stormWake()', ctx);
+  vm.runInContext('storm=null', ctx);
+  grant({ release() { released = true; } });
+  await pending;
+  assert.ok(released);
+});
