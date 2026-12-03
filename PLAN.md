@@ -49,7 +49,7 @@ test-file warnings were checked and needed no change (test passes in 4 time zone
 other test files). Vercel production deploy `success` at 2026-12-03T05:16:18Z. Live page shows `APP_VERSION='1.12.0'`,
 SHA-256 identical to `main`'s file; the 8 private paths checked return 404. In Chrome the header shows the time with
 "Wednesday, December 2, 2026" under it, no console errors. Annotated tag `v1.12.0` pushed at `fd68610`.
-**Next action:** on 2026-12-03 (local) or later, check Visual Crossing's saved copy live (see BACKLOG.md).
+**Next action (superseded):** the Visual Crossing saved-copy check is tracked in BACKLOG.md; the current next action is at the top of this file.
 
 ## Previous milestone (released): v1.11.0 Popup chart ranges
 
@@ -73,7 +73,7 @@ Live page shows `APP_VERSION='1.11.0'`, SHA-256 identical to `main`'s file; the 
 user's keys (OpenWeatherMap, Tomorrow.io, Open-Meteo, NOAA/NWS): temperature, rain, wind and humidity show 24/48/156
 hours with the early-end note; air quality 24/48/96 (note on Week); UV 24/48/168; each reopens on 1 day; no console
 errors. Annotated tag `v1.11.0` pushed at `b3d53fb`.
-**Next action:** on 2026-12-03 or later, check Visual Crossing's saved copy live (see BACKLOG.md).
+**Next action (superseded):** the Visual Crossing saved-copy check is tracked in BACKLOG.md; the current next action is at the top of this file.
 
 ## Previous milestone (released): v1.10.0 Faster loading and NWS warnings
 
@@ -134,7 +134,7 @@ pushed at `fcf28af`.
 **Follow-up check (2026-12-02, 06:19 PST, live page in Chrome):** OpenWeatherMap forecast request OK; Temp and Clouds radar
 layers each loaded 14 of 14 tiles with no errors (HTTP 200, `image/png`). Visual Crossing was still skipped by its
 daily cap (768/1000), so reuse of its saved copy is not yet checked live (automated tests only).
-**Next action:** on 2026-12-03 or later, check Visual Crossing's saved copy live (see BACKLOG.md).
+**Next action (superseded):** the Visual Crossing saved-copy check is tracked in BACKLOG.md; the current next action is at the top of this file.
 
 ## Previous milestone: v1.9.0 Open-Meteo load control
 
