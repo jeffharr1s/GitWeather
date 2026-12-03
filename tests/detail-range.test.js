@@ -1,4 +1,4 @@
-// Current conditions popups: charts open on 1 day and widen to 2 days or a week.
+// Current conditions popups: charts open on 6 hours and widen up to a week.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -32,18 +32,28 @@ function setup(sources = []) {
 }
 const hours = n => Array(n).fill({});
 
-test('opens on 1 day; 2 days and Week widen it, with the pressed button marked', () => {
+test('opens on 6 hours; the other buttons widen it, with the pressed button marked', () => {
   const { ctx, els, el } = setup();
   els.r = el();
   const drawn = [];
   ctx.buildRangeButtons('r', h => drawn.push(h));
-  const [one, two, week] = els.r.children;
-  assert.deepEqual([one, two, week].map(b => b.textContent), ['1 day', '2 days', 'Week']);
-  assert.deepEqual(drawn, [24]);
-  assert.equal(one.attrs['aria-pressed'], 'true');
-  two.onclick(); week.onclick();
-  assert.deepEqual(drawn, [24, 48, 168]);
-  assert.deepEqual([one, two, week].map(b => b.classList.contains('btn-active')), [false, false, true]);
+  const btns = els.r.children;
+  assert.deepEqual(btns.map(b => b.textContent), ['6 hours', '12 hours', '1 day', '2 days', 'Week']);
+  assert.deepEqual(drawn, [7]);
+  assert.equal(btns[0].attrs['aria-pressed'], 'true');
+  btns.slice(1).forEach(b => b.onclick());
+  assert.deepEqual(drawn, [7, 13, 24, 48, 168]);
+  assert.deepEqual(btns.map(b => b.classList.contains('btn-active')), [false, false, false, false, true]);
+});
+
+test('6 hours runs from the current hour to 6 hours ahead, across midnight', () => {
+  const { ctx } = setup();
+  const now = new Date(2026, 11, 2, 21, 40).getTime(), h0 = new Date(2026, 11, 2, 21).getTime();
+  const list = Array.from({ length: 48 }, (_, i) => ({ timestamp: h0 + i * 3600000 }));
+  const got = ctx.entriesInRange(list, 7, now);
+  assert.equal(got[0].timestamp, h0);
+  assert.equal(got.at(-1).timestamp, h0 + 6 * 3600000);
+  assert.equal(ctx.rangeCoverageText([{ source: 'A', hourly: hours(7) }], 7), '');
 });
 
 test('turning a source off keeps the chosen range', () => {
@@ -51,9 +61,9 @@ test('turning a source off keeps the chosen range', () => {
   els.windRangeModal = el(); els.windRangeNote = el();
   const drawn = [];
   ctx.startDetailChart('wind', h => drawn.push(h));
-  els.windRangeModal.children[2].onclick();
+  els.windRangeModal.children[4].onclick();
   clickChip();
-  assert.deepEqual(drawn, [24, 168, 168]);
+  assert.deepEqual(drawn, [7, 168, 168]);
   assert.match(els.windRangeNote.textContent, /NOAA\/NWS 6 days/);
 });
 
@@ -80,6 +90,18 @@ test('all six chart popups use the range buttons and pass the hours to their cha
     assert.match(html, new RegExp(`startDetailChart\\('${name}',h=>${fn}\\([^)]*,h\\)`));
   assert.match(html, /buildRangeButtons\('aqiRangeModal'/);
   assert.match(html, /buildRangeButtons\('uvRangeModal'/);
+});
+
+for (const [n, dots] of [[7, 3], [13, 3], [24, 0]]) test(`humidity chart ${dots ? 'marks' : 'does not mark'} each of ${n} points`, () => {
+  let cfg;
+  const hum = Array.from({ length: 60 }, (_, i) => ({ humidity: i }));
+  vm.runInNewContext(cut('function renderHumidityChart(', '\nfunction renderOutlook(') + `\nrenderHumidityChart('c','t','k',${n})`, {
+    API_COLORS: {}, charts: {}, cachedCon: { hourly: hum }, cachedSources: [{ source: 'A', hourly: hum }],
+    getActive: () => ['A'], hourLabels: k => Array(k).fill(''), document: { getElementById: () => ({}) },
+    Chart: class { constructor(_c, c) { cfg = c; } },
+  });
+  assert.equal(cfg.data.datasets[0].data.length, n);
+  assert.equal(cfg.data.datasets[0].pointRadius, dots);
 });
 
 test('humidity chart cuts every line to the chosen hours', () => {

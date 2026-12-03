@@ -1,6 +1,24 @@
 # PLAN.md
 
-## Active milestone: v1.13.0 Storm Mode
+## Active milestone: v2.0.0 version bump and short popup views
+
+**Outcome:** the header shows v2.0.0, because the user counts Storm Mode as a major release. Current
+conditions popups open on the next 6 hours, with 12 hours, 1 day, 2 days and Week buttons, and a dot on every hour in the
+6 and 12 hour views. The `v1.13.0` tag stays where it is.
+**Out of scope:** detail finer than hourly (BACKLOG.md).
+
+| Task | State |
+| --- | --- |
+| Version bump, records, tests | done |
+| 6 and 12 hour popup views, tests, browser check | done |
+| PR review, merge on the user's approval, production check, tag v2.0.0 | todo |
+
+**Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 158/158 (4 new). Browser (local server, no
+keys): rain, wind, temperature and humidity draw 7/13/24/48/156 points and reopen on 6 hours; UV opens on 6 hours.
+**Not covered:** the air quality popup in a browser (needs a key); it uses the same buttons.
+**Next action:** merge on the user's approval, verify production, tag, then the Storm Mode check below.
+
+## Previous milestone (released): v1.13.0 Storm Mode
 
 **Outcome:** one button follows incoming rain on live NOAA radar: distance, direction, arrival range, voice countdown
 (20, 15, 10, then each mile; status every 15 minutes), color/pulse alerts, and Telegram/Pushover/browser messages at
@@ -14,7 +32,7 @@ distance), Telegram bot tracking (later). **Anti-goal:** guessing when radar is 
 | Radar reading, tracking, announcements, tests | done |
 | Storm screen, auto-refresh, alerts, browser check with live radar | done |
 | Replay of real scans (last 2 hours, nearby points) | done |
-| PR review, merge on the user's approval, production check, tag v1.13.0 | todo |
+| PR review, merge on the user's approval, production check, tag v1.13.0 | done |
 
 **Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 154/154 (22 new in `tests/storm-mode.test.js`);
 both inline scripts compile. Browser (local server, no keys): live MRMS frames loaded and
@@ -24,7 +42,13 @@ for two nearby points ran end to end and exposed absurd arrival times for slow s
 replayed arrival times still jumped between 36 and 62 minutes for one slow shower. Two HTTP 429 console errors during
 heavy reload/replay testing were not traced to a service; none in the later run.
 **Not covered:** a real shower tracked all the way to arrival (none available), audible speech, real Telegram/Pushover sends.
-**Next action:** PR review; then try it on the next real shower.
+**Released (2026-12-03):** PR 39 merged as `4163863` (154/154 tests on its head `b97e24d` before merging; Kilo re-reviewed
+that head, Codex only the first commit `38f7c2b`). Vercel production `success` at 2026-12-03T12:35:27Z. Live page shows
+`APP_VERSION='1.13.0'`, SHA-256 identical to `main`'s file; the 8 private paths checked return 404. In Chrome, Storm Mode
+loaded 7 live scans ("no rain within 60 mi"), and Esc restored the layers; no errors in the console, though capture
+began after page load. Messages were blocked during that check. Annotated tag `v1.13.0` pushed at `4163863`.
+**Next action (after v2.0.0):** use Storm Mode on the next real shower and check distance, arrival time, voice and Telegram
+(BACKLOG.md). Without rain, do the Visual Crossing live check (BACKLOG.md) if the daily cap allows it.
 
 ## Previous milestone (released): v1.12.0 Date in the header
 
@@ -44,7 +68,7 @@ test-file warnings were checked and needed no change (test passes in 4 time zone
 other test files). Vercel production deploy `success` at 2026-12-03T05:16:18Z. Live page shows `APP_VERSION='1.12.0'`,
 SHA-256 identical to `main`'s file; the 8 private paths checked return 404. In Chrome the header shows the time with
 "Wednesday, December 2, 2026" under it, no console errors. Annotated tag `v1.12.0` pushed at `fd68610`.
-**Next action:** on 2026-12-03 (local) or later, check Visual Crossing's saved copy live (see BACKLOG.md).
+**Next action (superseded):** the Visual Crossing saved-copy check is tracked in BACKLOG.md; the current next action is at the top of this file.
 
 ## Previous milestone (released): v1.11.0 Popup chart ranges
 
@@ -68,7 +92,7 @@ Live page shows `APP_VERSION='1.11.0'`, SHA-256 identical to `main`'s file; the 
 user's keys (OpenWeatherMap, Tomorrow.io, Open-Meteo, NOAA/NWS): temperature, rain, wind and humidity show 24/48/156
 hours with the early-end note; air quality 24/48/96 (note on Week); UV 24/48/168; each reopens on 1 day; no console
 errors. Annotated tag `v1.11.0` pushed at `b3d53fb`.
-**Next action:** on 2026-12-03 or later, check Visual Crossing's saved copy live (see BACKLOG.md).
+**Next action (superseded):** the Visual Crossing saved-copy check is tracked in BACKLOG.md; the current next action is at the top of this file.
 
 ## Previous milestone (released): v1.10.0 Faster loading and NWS warnings
 
@@ -129,7 +153,7 @@ pushed at `fcf28af`.
 **Follow-up check (2026-12-02, 06:19 PST, live page in Chrome):** OpenWeatherMap forecast request OK; Temp and Clouds radar
 layers each loaded 14 of 14 tiles with no errors (HTTP 200, `image/png`). Visual Crossing was still skipped by its
 daily cap (768/1000), so reuse of its saved copy is not yet checked live (automated tests only).
-**Next action:** on 2026-12-03 or later, check Visual Crossing's saved copy live (see BACKLOG.md).
+**Next action (superseded):** the Visual Crossing saved-copy check is tracked in BACKLOG.md; the current next action is at the top of this file.
 
 ## Previous milestone: v1.9.0 Open-Meteo load control
 
