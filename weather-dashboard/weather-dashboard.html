@@ -540,8 +540,9 @@ function closeModal(e){if(e&&e.target!==e.currentTarget)return;document.getEleme
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 
 // --- CURRENT CONDITIONS POPUP RANGE (tests/detail-range.test.js slices this) ---
-// Every Current conditions popup chart opens on 1 day; the buttons widen it to 2 days or a week.
-const DETAIL_RANGES=[[24,'1 day'],[48,'2 days'],[168,'Week']];
+// Every Current conditions popup chart opens on the next 6 hours; the buttons widen it up to a week. The
+// first number is hourly points: the short views include both ends (7 points reach 6 hours ahead).
+const DETAIL_RANGES=[[7,'6 hours'],[13,'12 hours'],[24,'1 day'],[48,'2 days'],[168,'Week']];
 function buildRangeButtons(id,draw){
   const el=document.getElementById(id);if(!el)return;
   const btns=DETAIL_RANGES.map(([hours,label])=>{
@@ -4334,7 +4335,7 @@ function updateTodayCharts(){
 }
 function renderPrecipChart(canvasId,toggleId,chartsKey,hoursLimit){
   if(!canvasId){renderForecastOverviews();renderTodayChart('precip')}
-  const N=hoursLimit||Infinity;
+  const N=hoursLimit||Infinity,dot=N<=13?3:0; // short views mark every hour
   canvasId=canvasId||'precipChart';toggleId=toggleId||'precipToggles';chartsKey=chartsKey||'precip';
   const labels=hourLabels(Math.min(N,(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length));
   const pa=getActive(toggleId);
@@ -4343,20 +4344,20 @@ function renderPrecipChart(canvasId,toggleId,chartsKey,hoursLimit){
   const maxRainAmount=Math.max(0,...rainAmounts);
   const rainAxisMax=Math.max(1,Math.ceil(maxRainAmount*10)/10);
   const ds=[{type:'bar',label:'Expected rain (in/hr)',data:rainAmounts,yAxisID:'rainAmount',backgroundColor:'rgba(59,130,246,0.38)',borderColor:'#60a5fa',borderWidth:1,borderRadius:2,barPercentage:0.82,categoryPercentage:0.9,order:2}];
-  cachedSources.forEach(s=>{if(!pa.includes(s.source))return;ds.push({label:s.source,data:s.hourly.slice(0,N).map(h=>h.precip),yAxisID:'y',borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:false,order:1})});
-  if(pa.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.slice(0,N).map(h=>h.precip),yAxisID:'y',borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:0,fill:false,order:1});
+  cachedSources.forEach(s=>{if(!pa.includes(s.source))return;ds.push({label:s.source,data:s.hourly.slice(0,N).map(h=>h.precip),yAxisID:'y',borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:dot,fill:false,order:1})});
+  if(pa.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.slice(0,N).map(h=>h.precip),yAxisID:'y',borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:dot,fill:false,order:1});
   const canvas=document.getElementById(canvasId);if(!canvas)return;
   charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}},tooltip:{callbacks:{label:ctx=>ctx.dataset.yAxisID==='rainAmount'?`${ctx.dataset.label}: ${Number(ctx.parsed.y).toFixed(2)} in`:`${ctx.dataset.label}: ${ctx.parsed.y}%`}}},scales:{y:{min:0,max:100,position:'left',title:{display:true,text:'Chance (%)',color:'rgba(255,255,255,0.55)',font:{size:10}},grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+'%',color:'rgba(255,255,255,0.5)'}},rainAmount:{min:0,max:rainAxisMax,position:'right',title:{display:true,text:'Rain amount (in/hr)',color:'rgba(96,165,250,0.85)',font:{size:10}},grid:{drawOnChartArea:false},ticks:{stepSize:rainAxisMax<=1?0.1:undefined,maxTicksLimit:11,callback:v=>`${Number(v).toFixed(1)}"`,color:'rgba(96,165,250,0.85)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
 }
 function renderWindChart(canvasId,toggleId,chartsKey,hoursLimit){
   if(!canvasId){renderForecastOverviews();renderTodayChart('wind')}
-  const N=hoursLimit||Infinity;
+  const N=hoursLimit||Infinity,dot=N<=13?3:0; // short views mark every hour
   canvasId=canvasId||'windChart';toggleId=toggleId||'windToggles';chartsKey=chartsKey||'wind';
   const th=getThresholds(),labels=hourLabels(Math.min(N,(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length));
   const wa=getActive(toggleId);
   if(charts[chartsKey])charts[chartsKey].destroy();
-  const ds=[];cachedSources.forEach(s=>{if(!wa.includes(s.source))return;ds.push({label:s.source,data:s.hourly.slice(0,N).map(h=>h.wind),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:false})});
-  if(wa.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.slice(0,N).map(h=>h.wind),borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:0,fill:false});
+  const ds=[];cachedSources.forEach(s=>{if(!wa.includes(s.source))return;ds.push({label:s.source,data:s.hourly.slice(0,N).map(h=>h.wind),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:dot,fill:false})});
+  if(wa.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.slice(0,N).map(h=>h.wind),borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:dot,fill:false});
   ds.push({label:`Threshold (${th.wind})`,data:Array(labels.length).fill(th.wind),borderColor:'#ff6b6b',borderWidth:1,borderDash:[4,4],pointRadius:0,fill:false});
   const canvas=document.getElementById(canvasId);if(!canvas)return;
   charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+' mph',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
@@ -4377,13 +4378,13 @@ function renderTempChart(canvasId,chartsKey,hoursLimit){
   ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11},filter:item=>item.text==='Consensus'||item.text==='Range max'}}},scales:{y:{grid:{color:'rgba(255,255,255,0.06)'},ticks:{color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12}}}}});
 }
 function renderHumidityChart(canvasId,toggleId,chartsKey,hoursLimit){
-  const N=hoursLimit||Infinity;
+  const N=hoursLimit||Infinity,dot=N<=13?3:0; // short views mark every hour
   canvasId=canvasId||'humidityChartModal';toggleId=toggleId||'humidityTogglesModal';chartsKey=chartsKey||'humidity';
   const labels=hourLabels(Math.min(N,(cachedCon.hourly.length?cachedCon:cachedSources[0]).hourly.length));
   const ha=getActive(toggleId);
   if(charts[chartsKey])charts[chartsKey].destroy();
-  const ds=[];cachedSources.forEach(s=>{if(!ha.includes(s.source))return;ds.push({label:s.source,data:s.hourly.slice(0,N).map(h=>h.humidity),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:0,fill:false})});
-  if(ha.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.slice(0,N).map(h=>h.humidity),borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:0,fill:false});
+  const ds=[];cachedSources.forEach(s=>{if(!ha.includes(s.source))return;ds.push({label:s.source,data:s.hourly.slice(0,N).map(h=>h.humidity),borderColor:API_COLORS[s.source],backgroundColor:API_COLORS[s.source]+'20',borderWidth:2,tension:0.3,pointRadius:dot,fill:false})});
+  if(ha.includes('Consensus')&&cachedSources.length>1)ds.push({label:'Consensus',data:cachedCon.hourly.slice(0,N).map(h=>h.humidity),borderColor:API_COLORS['Consensus'],borderWidth:3,borderDash:[6,3],tension:0.3,pointRadius:dot,fill:false});
   const canvas=document.getElementById(canvasId);if(!canvas)return;
   charts[chartsKey]=new Chart(canvas,{type:'line',data:{labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{color:'rgba(255,255,255,0.7)',boxWidth:10,padding:12,font:{size:11}}}},scales:{y:{min:0,max:100,grid:{color:'rgba(255,255,255,0.06)'},ticks:{callback:v=>v+'%',color:'rgba(255,255,255,0.5)'}},x:{grid:{display:false},ticks:{color:'rgba(255,255,255,0.5)',maxTicksLimit:12,font:{size:10}}}}}});
 }

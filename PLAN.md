@@ -1,16 +1,21 @@
 # PLAN.md
 
-## Active milestone: v2.0.0 version bump
+## Active milestone: v2.0.0 version bump and short popup views
 
-**Outcome:** the header shows v2.0.0, because the user counts Storm Mode as a major release. No behavior change from v1.13.0.
-The `v1.13.0` tag stays where it is.
+**Outcome:** the header shows v2.0.0, because the user counts Storm Mode as a major release. Current
+conditions popups open on the next 6 hours, with 12 hours, 1 day, 2 days and Week buttons, and a dot on every hour in the
+6 and 12 hour views. The `v1.13.0` tag stays where it is.
+**Out of scope:** detail finer than hourly (BACKLOG.md).
 
 | Task | State |
 | --- | --- |
 | Version bump, records, tests | done |
+| 6 and 12 hour popup views, tests, browser check | done |
 | PR review, merge on the user's approval, production check, tag v2.0.0 | todo |
 
-**Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 154/154.
+**Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 158/158 (4 new). Browser (local server, no
+keys): rain, wind, temperature and humidity draw 7/13/24/48/156 points and reopen on 6 hours; UV opens on 6 hours.
+**Not covered:** the air quality popup in a browser (needs a key); it uses the same buttons.
 **Next action:** merge on the user's approval, verify production, tag, then the Storm Mode check below.
 
 ## Previous milestone (released): v1.13.0 Storm Mode
