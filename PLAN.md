@@ -1,6 +1,21 @@
 # PLAN.md
 
-## Latest milestone (released): v1.11.0 Popup chart ranges
+## Active milestone: v1.12.0 Date in the header
+
+**Outcome:** the header shows the weekday and full date under the clock, changing on its own at midnight.
+**Out of scope:** date-based version numbers (proposed to the user, not decided).
+
+| Task | State |
+| --- | --- |
+| Date under the clock, test, browser check | done |
+| PR review, merge on the user's approval, production check, tag v1.12.0 | in_progress |
+
+**Validation (repo root, 2026-12-02):** `node --test tests/*.test.js` 132/132 (1 new, `tests/header-clock.test.js`,
+which covers the midnight and new-year rollover). Browser (local server, no keys): date under the clock at 1280 and 375 px,
+no horizontal overflow on a fresh 375 px load, no console errors.
+**Next action:** PR review, then merge on the user's approval.
+
+## Previous milestone (released): v1.11.0 Popup chart ranges
 
 **Outcome:** every Current conditions popup with a chart (temperature, rain, wind, humidity, air quality, UV)
 opens on 1 day, with 2 days and Week buttons. A note names sources whose hourly data ends before the range.
