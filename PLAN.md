@@ -1,6 +1,6 @@
 # PLAN.md
 
-## Active milestone: v2.0.0 version bump and short popup views
+## Latest milestone (released): v2.0.0 version bump and short popup views
 
 **Outcome:** the header shows v2.0.0, because the user counts Storm Mode as a major release. Current
 conditions popups open on the next 6 hours, with 12 hours, 1 day, 2 days and Week buttons, and a dot on every hour in the
@@ -11,12 +11,19 @@ conditions popups open on the next 6 hours, with 12 hours, 1 day, 2 days and Wee
 | --- | --- |
 | Version bump, records, tests | done |
 | 6 and 12 hour popup views, tests, browser check | done |
-| PR review, merge on the user's approval, production check, tag v2.0.0 | todo |
+| PR review, merge on the user's approval, production check, tag v2.0.0 | done |
 
 **Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 158/158 (4 new). Browser (local server, no
 keys): rain, wind, temperature and humidity draw 7/13/24/48/156 points and reopen on 6 hours; UV opens on 6 hours.
-**Not covered:** the air quality popup in a browser (needs a key); it uses the same buttons.
-**Next action:** merge on the user's approval, verify production, tag, then the Storm Mode check below.
+**Released (2026-12-03):** PR 41 merged as `8b7aac0` (158/158 tests on its head `2285ff2`; Kilo reviewed that head clean;
+this also merged PR 40). Vercel production `success` at 2026-12-03T14:56:47Z. Live page shows `APP_VERSION='2.0.0'`,
+SHA-256 identical to `main`'s file; the 8 private paths checked return 404. In Chrome with the user's keys all six popups
+open on 6 hours and draw 7/13/24/48 points (Week: 156, UV 168, air quality 96). Storm Mode was off until pressed, loaded
+7 live scans, and restored the layers on exit (messages blocked). One console error, from scripting Storm Mode without a
+click (BACKLOG.md). Annotated tag `v2.0.0` pushed at `8b7aac0`.
+**Not covered:** the new buttons at phone width.
+**Next action:** the Storm Mode check on the next real shower (BACKLOG.md). Without rain, do the Visual Crossing live
+check (BACKLOG.md) if the daily cap allows it.
 
 ## Previous milestone (released): v1.13.0 Storm Mode
 
@@ -47,7 +54,7 @@ that head, Codex only the first commit `38f7c2b`). Vercel production `success` a
 `APP_VERSION='1.13.0'`, SHA-256 identical to `main`'s file; the 8 private paths checked return 404. In Chrome, Storm Mode
 loaded 7 live scans ("no rain within 60 mi"), and Esc restored the layers; no errors in the console, though capture
 began after page load. Messages were blocked during that check. Annotated tag `v1.13.0` pushed at `4163863`.
-**Next action (after v2.0.0):** use Storm Mode on the next real shower and check distance, arrival time, voice and Telegram
+**Next action (superseded, now at the top):** use Storm Mode on the next real shower and check distance, arrival time, voice and Telegram
 (BACKLOG.md). Without rain, do the Visual Crossing live check (BACKLOG.md) if the daily cap allows it.
 
 ## Previous milestone (released): v1.12.0 Date in the header

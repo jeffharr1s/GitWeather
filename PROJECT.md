@@ -119,7 +119,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
-| 2.0.0 | Major version for Storm Mode (user decision 2026-12-03); popups open on 6 hours with a 12-hour view. Not released yet |
+| 2.0.0 | Major version for Storm Mode (user decision 2026-12-03); popups open on 6 hours with a 12-hour view. Merged `8b7aac0`, production verified and tagged 2026-12-03 |
 | 1.13.0 | Storm Mode: live NOAA radar, distance and arrival countdown, voice and alerts. Merged `4163863`, production verified and tagged 2026-12-03 |
 | 1.12.0 | Header shows the weekday and full date under the clock. Merged `fd68610`, production verified and tagged 2026-12-02 |
 | 1.11.0 | Current conditions popups open on 1 day with 2 days / Week buttons. Merged `b3d53fb`, production verified and tagged 2026-12-02 |
