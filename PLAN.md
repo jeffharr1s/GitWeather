@@ -1,6 +1,32 @@
 # PLAN.md
 
-## Latest milestone (released): v1.12.0 Date in the header
+## Active milestone: v1.13.0 Storm Mode
+
+**Outcome:** one button follows incoming rain on live NOAA radar: distance, direction, arrival range, voice countdown
+(20, 15, 10, then each mile; status every 15 minutes), color/pulse alerts, and Telegram/Pushover/browser messages at
+10, 5, 1 miles and arrival. No refreshing by hand.
+**Approach (chosen by the user 2026-12-03):** measure radar images in the page. Not chosen: forecast-only (no real
+distance), Telegram bot tracking (later). **Anti-goal:** guessing when radar is old (over 10 minutes: countdown stops).
+**Out of scope:** Iowa State backup radar, tracking with the page closed, lightning, hail, automatic start (BACKLOG.md).
+
+| Task | State |
+| --- | --- |
+| Radar reading, tracking, announcements, tests | done |
+| Storm screen, auto-refresh, alerts, browser check with live radar | done |
+| Replay of real scans (last 2 hours, nearby points) | done |
+| PR review, merge on the user's approval, production check, tag v1.13.0 | todo |
+
+**Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 154/154 (22 new in `tests/storm-mode.test.js`);
+both inline scripts compile. Browser (local server, no keys): live MRMS frames loaded and
+looped; a new scan was picked up without a refresh; motion math 12 ms; all alert colors and the stale state rendered;
+Esc, Exit and Monitor each turn it off and restore the layers; fresh 375 px load fits. Replaying 2 hours of real scans
+for two nearby points ran end to end and exposed absurd arrival times for slow showers, fixed with the 90-minute cap;
+replayed arrival times still jumped between 36 and 62 minutes for one slow shower. Two HTTP 429 console errors during
+heavy reload/replay testing were not traced to a service; none in the later run.
+**Not covered:** a real shower tracked all the way to arrival (none available), audible speech, real Telegram/Pushover sends.
+**Next action:** PR review; then try it on the next real shower.
+
+## Previous milestone (released): v1.12.0 Date in the header
 
 **Outcome:** the header shows the weekday and full date under the clock, changing on its own at midnight.
 **Out of scope:** date-based version numbers (proposed to the user, not decided).
