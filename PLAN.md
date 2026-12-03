@@ -1,6 +1,6 @@
 # PLAN.md
 
-## Active milestone: v1.12.0 Date in the header
+## Latest milestone (released): v1.12.0 Date in the header
 
 **Outcome:** the header shows the weekday and full date under the clock, changing on its own at midnight.
 **Out of scope:** date-based version numbers (proposed to the user, not decided).
@@ -8,12 +8,17 @@
 | Task | State |
 | --- | --- |
 | Date under the clock, test, browser check | done |
-| PR review, merge on the user's approval, production check, tag v1.12.0 | in_progress |
+| PR review, merge on the user's approval, production check, tag v1.12.0 | done |
 
 **Validation (repo root, 2026-12-02):** `node --test tests/*.test.js` 132/132 (1 new, `tests/header-clock.test.js`,
 which covers the midnight and new-year rollover). Browser (local server, no keys): date under the clock at 1280 and 375 px,
 no horizontal overflow on a fresh 375 px load, no console errors.
-**Next action:** PR review, then merge on the user's approval.
+**Released (2026-12-02 local):** PR 37 merged as `fd68610` (132/132 tests on its head `1a3a0f8` before merging). Kilo's three
+test-file warnings were checked and needed no change (test passes in 4 time zones; a file that throws does not stop
+other test files). Vercel production deploy `success` at 2026-12-03T05:16:18Z. Live page shows `APP_VERSION='1.12.0'`,
+SHA-256 identical to `main`'s file; the 8 private paths checked return 404. In Chrome the header shows the time with
+"Wednesday, December 2, 2026" under it, no console errors. Annotated tag `v1.12.0` pushed at `fd68610`.
+**Next action:** on 2026-12-03 (local) or later, check Visual Crossing's saved copy live (see BACKLOG.md).
 
 ## Previous milestone (released): v1.11.0 Popup chart ranges
 
