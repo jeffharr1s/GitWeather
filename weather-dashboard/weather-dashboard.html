@@ -2723,7 +2723,7 @@ function stormEtaText(a){return a.eta<2?'any minute':`in about ${Math.round(a.et
 const STORM_DIRS=['north','northeast','east','southeast','south','southwest','west','northwest'];
 function stormDirWord(a){return STORM_DIRS[Math.round(a.bearing/45)%8]}
 function stormMiles(d){const n=Math.max(1,Math.round(d));return n+(n===1?' mile':' miles')}
-function stormNewTalk(){return{level:Infinity,pushed:Infinity,lastSpoke:0,arrived:false,dryMs:0,lastTs:0,missRun:0,passed:false,staleSaid:false}}
+function stormNewTalk(){return{level:Infinity,pushed:Infinity,near:Infinity,far:0,lastSpoke:0,arrived:false,dryMs:0,lastTs:0,missRun:0,passed:false,staleSaid:false}}
 // Decides what to say for this reading. Changes the talk state; returns {say, push, end} (say may be null).
 function stormTalk(s,a,now,stale=false){
   const out={say:null,push:false,end:false},speak=(t,push=false)=>{out.say=t;out.push=push;s.lastSpoke=now};
@@ -2732,16 +2732,20 @@ function stormTalk(s,a,now,stale=false){
     if(!s.staleSaid){s.staleSaid=true;speak("Radar data is not updating. I can't track the rain right now.")}
     return out;
   }
-  const gap=s.lastTs?now-s.lastTs:0;s.lastTs=now;s.staleSaid=false;
+  const since=s.lastTs?now-s.lastTs:0,gap=since>5*60000?0:since;s.lastTs=now; // asleep or suspended: unseen time isn't dry time
+  s.staleSaid=false;
   if(a.state==='here'){
     s.dryMs=0;s.missRun=0;
     if(!s.arrived){s.arrived=true;s.passed=false;speak(`It's here. Radar shows ${stormStrength(a.dbz)} over you.`,true)}
   }else if(s.arrived||s.passed){
     s.dryMs+=gap;
-    if(s.arrived&&s.dryMs>=10*60000&&(a.state!=='approaching'||a.dist>5)){s.passed=true;s.arrived=false;s.level=s.pushed=Infinity;speak('The rain has passed.')}
+    if(s.arrived&&s.dryMs>=10*60000&&(a.state!=='approaching'||a.dist>5)){s.passed=true;s.arrived=false;s.level=s.pushed=s.near=Infinity;s.far=0;speak('The rain has passed.')}
   }
   if(!s.arrived&&a.state==='approaching'){
-    if(a.dist>s.level+5)s.level=Infinity; // the old shower is gone and this one is farther out
+    // Two readings in a row well beyond the closest so far: a different shower, so every alert starts over.
+    // One reading isn't enough, or two showers trading places would repeat the messages.
+    if(a.dist>s.near+5){if(++s.far>=2){s.level=s.pushed=Infinity;s.near=a.dist;s.far=0}}
+    else{s.far=0;s.near=Math.min(s.near,a.dist)}
     s.missRun=0;
     if(s.passed&&a.dist<=10){s.passed=false;s.dryMs=0}
     const lvl=STORM_LEVELS.filter(l=>a.dist<=l).pop();

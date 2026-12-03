@@ -212,3 +212,24 @@ test('a wake lock granted after Storm Mode ended is released', async () => {
   await pending;
   assert.ok(released);
 });
+
+const pushes = dists => {
+  const s = S.stormNewTalk();
+  return dists.filter((d, i) => S.stormTalk(s, d === null ? clear : app(d), T0 + i * MIN).push);
+};
+test('a farther-out replacement shower gets its own messages; showers trading places do not repeat them', () => {
+  assert.deepEqual(pushes([4, 15, 10, 5]), [4, 10, 5]);
+  assert.deepEqual(pushes([4, null, 15, 14, 9.5, 4.5]), [4, 9.5, 4.5]);
+  assert.deepEqual(pushes([4, 15, 4, 15, 4, 15, 4]), [4]);
+});
+
+test('time asleep or suspended does not count as dry', () => {
+  const s = S.stormNewTalk();
+  S.stormTalk(s, here, T0);
+  const o = S.stormTalk(s, clear, T0 + 40 * MIN);
+  assert.equal(o.end, false);
+  assert.ok(!/passed/.test(o.say || ''));
+  let end = null;
+  for (let m = 41; m <= 80 && !end; m++) if (S.stormTalk(s, clear, T0 + m * MIN).end) end = m;
+  assert.equal(end, 70);
+});

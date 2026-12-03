@@ -16,7 +16,7 @@ distance), Telegram bot tracking (later). **Anti-goal:** guessing when radar is 
 | Replay of real scans (last 2 hours, nearby points) | done |
 | PR review, merge on the user's approval, production check, tag v1.13.0 | todo |
 
-**Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 152/152 (20 new in `tests/storm-mode.test.js`);
+**Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 154/154 (22 new in `tests/storm-mode.test.js`);
 both inline scripts compile. Browser (local server, no keys): live MRMS frames loaded and
 looped; a new scan was picked up without a refresh; motion math 12 ms; all alert colors and the stale state rendered;
 Esc, Exit and Monitor each turn it off and restore the layers; fresh 375 px load fits. Replaying 2 hours of real scans
