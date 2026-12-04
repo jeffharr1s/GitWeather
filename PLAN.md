@@ -1,6 +1,6 @@
 # PLAN.md
 
-## Active milestone: v2.0.1 Storm Mode button at the top
+## Latest milestone (released): v2.0.1 Storm Mode button at the top
 
 **Outcome:** the user couldn't find Storm Mode (below the first screen, in a row of radar buttons). A second
 ⛈ Storm Mode button now sits beside Refresh all; both show the same label. Also fixes the harmless "AudioContext is
@@ -9,11 +9,17 @@ closed" console error. Storm Mode still starts only when pressed.
 | Task | State |
 | --- | --- |
 | Top button, label sync, audio fix, tests, browser check | done |
-| PR, merge (user approved going live), production check, tag v2.0.1 | in_progress |
+| PR, merge (user approved going live), production check, tag v2.0.1 | done |
 
 **Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 158/158. Browser (local server): the top button is
 on the first screen at desktop and 375 px (no overflow), starts Storm Mode, both labels switch, Esc turns it off; no
 console errors.
+**Released (2026-12-03 local):** PR 43 merged as `19337e8` once Vercel passed (Kilo and CodeRabbit were still running).
+Vercel production `success` at 2026-12-04T06:55:09Z. Live page shows `APP_VERSION='2.0.1'` and the top button, SHA-256
+identical to `main`'s file; the 8 private paths checked return 404. In Chrome the top button is on the first screen, starts
+Storm Mode (7 live scans), and Esc turns it off; no console errors (messages blocked). Annotated tag `v2.0.1` pushed at `19337e8`.
+**Next action:** the Storm Mode check on the next real shower (BACKLOG.md). Without rain, do the Visual Crossing live
+check (BACKLOG.md) if the daily cap allows it.
 
 ## Previous milestone (released): v2.0.0 version bump and short popup views
 
@@ -37,8 +43,7 @@ open on 6 hours and draw 7/13/24/48 points (Week: 156, UV 168, air quality 96). 
 7 live scans, and restored the layers on exit (messages blocked). One console error, from scripting Storm Mode without a
 click (BACKLOG.md). Annotated tag `v2.0.0` pushed at `8b7aac0`.
 **Not covered:** the new buttons at phone width.
-**Next action:** the Storm Mode check on the next real shower (BACKLOG.md). Without rain, do the Visual Crossing live
-check (BACKLOG.md) if the daily cap allows it.
+**Next action (superseded, now at the top):** the Storm Mode check on the next real shower.
 
 ## Previous milestone (released): v1.13.0 Storm Mode
 
