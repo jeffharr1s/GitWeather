@@ -1,6 +1,21 @@
 # PLAN.md
 
-## Latest milestone (released): v2.0.0 version bump and short popup views
+## Active milestone: v2.0.1 Storm Mode button at the top
+
+**Outcome:** the user couldn't find Storm Mode (below the first screen, in a row of radar buttons). A second
+⛈ Storm Mode button now sits beside Refresh all; both show the same label. Also fixes the harmless "AudioContext is
+closed" console error. Storm Mode still starts only when pressed.
+
+| Task | State |
+| --- | --- |
+| Top button, label sync, audio fix, tests, browser check | done |
+| PR, merge (user approved going live), production check, tag v2.0.1 | in_progress |
+
+**Validation (repo root, 2026-12-03):** `node --test tests/*.test.js` 158/158. Browser (local server): the top button is
+on the first screen at desktop and 375 px (no overflow), starts Storm Mode, both labels switch, Esc turns it off; no
+console errors.
+
+## Previous milestone (released): v2.0.0 version bump and short popup views
 
 **Outcome:** the header shows v2.0.0, because the user counts Storm Mode as a major release. Current
 conditions popups open on the next 6 hours, with 12 hours, 1 day, 2 days and Week buttons, and a dot on every hour in the

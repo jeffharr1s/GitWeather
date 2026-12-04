@@ -19,7 +19,7 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     tiles. The window rolls with the local clock. Now/All/Monitor select the current-hour position.
     Wind follows the selected time, including model history across midnight; temperature/cloud
     tiles remain current-only and are labeled accordingly. Optional Rain 48h is unchanged.
-  - Storm Mode (v1.13.0, ⛈ button on the radar): checks NOAA MRMS radar (`opengeo.ncep.noaa.gov` WMS layer
+  - Storm Mode (v1.13.0; ⛈ buttons at the top and on the radar since v2.0.1): checks NOAA MRMS radar (`opengeo.ncep.noaa.gov` WMS layer
     `conus_bref_qcd`, keyless, about 2 minutes between scans) every 60 s, also in a hidden tab. The 120-mile image is both
     the map overlay and what distance is measured from (legend colors to dBZ, 20 dBZ and up counts as rain). Movement
     comes from comparing scans 10 and 20 minutes apart, or 700 hPa wind when that fails (labeled). Arrival beyond
@@ -119,6 +119,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
+| 2.0.1 | Storm Mode button also at the top beside Refresh all; fixes an "AudioContext is closed" console error |
 | 2.0.0 | Major version for Storm Mode (user decision 2026-12-03); popups open on 6 hours with a 12-hour view. Merged `8b7aac0`, production verified and tagged 2026-12-03 |
 | 1.13.0 | Storm Mode: live NOAA radar, distance and arrival countdown, voice and alerts. Merged `4163863`, production verified and tagged 2026-12-03 |
 | 1.12.0 | Header shows the weekday and full date under the clock. Merged `fd68610`, production verified and tagged 2026-12-02 |

@@ -165,6 +165,9 @@ test('stale radar is said once, stops the countdown and does not count as dry ti
 
 test('page wiring: button, panel, exit path, slow pulse and reduced motion', () => {
   assert.match(html, /id="stormBtn" onclick="toggleStormMode\(\)"/);
+  assert.match(html, /id="ref-all"[^\n]*\n<button class="btn" id="stormTopBtn" onclick="toggleStormMode\(\)"/);
+  assert.match(html, /ac\.resume\(\)\.catch\(/);
+  assert.match(html, /const APP_VERSION='2\.0\.1'/);
   assert.match(html, /id="stormPanel"/);
   assert.match(html, /if\(!on\)\{stopRadarMonitor\(\);stopStormMode\(\)\}/);
   assert.match(html, /animation:stormPulse 2s/);
@@ -180,7 +183,7 @@ function page() {
     Math, Date, Promise, setTimeout, calls, els, notificationsEnabled: false, navigator: {}, window: {},
     document: { hidden: false, addEventListener() {}, getElementById: id => (els[id] ||= { dataset: {} }) },
     log() {}, sendPushover: (a, b) => calls.push.push(b), sendTelegram: b => calls.push.push(b),
-    toggleRadarFullscreen: on => { calls.full.push(on); els.stormBtn = { textContent: '⛈ Storm Mode' }; },
+    toggleRadarFullscreen: on => { calls.full.push(on); },
   };
   vm.createContext(ctx);
   vm.runInContext(html.slice(start, end) + html.slice(from, to), ctx);
@@ -195,11 +198,12 @@ test('Test alert sends the messages but keeps the last real reading', () => {
   assert.equal(ctx.calls.push.length, 2);
 });
 
-test('the automatic shutdown stays visible on the button', () => {
+test('the automatic shutdown stays visible on both buttons', () => {
   const ctx = page();
   vm.runInContext('stormHandle(storm,{say:null,push:false,end:true})', ctx);
   assert.deepEqual(ctx.calls.full, [false]);
   assert.match(ctx.els.stormBtn.textContent, /off: 30 min dry/);
+  assert.match(ctx.els.stormTopBtn.textContent, /off: 30 min dry/);
 });
 
 test('a wake lock granted after Storm Mode ended is released', async () => {
