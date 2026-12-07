@@ -4,6 +4,10 @@ Deferred ideas, labeled per the MVP rule. Not scheduled until moved into PLAN.md
 
 ## Later
 
+- **Editable hazard thresholds**: expose numeric wind, UV and temperature thresholds after the default switches are tried. Small; begin with validated settings inputs.
+- **Air quality hazards in Storm Mode**: add a separately timestamped AQI source and unhealthy-air switch. Medium; define source freshness and sensitive-group thresholds first.
+- **Background hazard parity**: mirror browser hazard preferences in the PC watcher with an explicit configuration migration. Medium; map the independent watcher settings first.
+
 - **Finer than hourly in the 6-hour popup**: Open-Meteo has 15-minute rain (the model Storm Mode already reads); other sources are hourly here, so it would be a single-source line. Small to medium.
 - **Storm Mode on a real shower**: confirm distance, arrival time, audible voice and real Telegram/Pushover messages; tune the 20 dBZ rain cutoff and arrival smoothing if needed. Small.
 - **Storm Mode backup radar**: use Iowa State NEXRAD (5 min, CORS works, checked 2026-12-03) when NOAA MRMS is down. Needs its own color table. Small to medium.

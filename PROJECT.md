@@ -24,7 +24,7 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     the map overlay and what distance is measured from (legend colors to dBZ, 20 dBZ and up counts as rain). Movement
     comes from comparing scans 10 and 20 minutes apart, or 700 hPa wind when that fails (labeled). Arrival beyond
     90 minutes gets no countdown; radar over 10 minutes old stops it. Announces and pushes per PLAN.md; turns off after
-    30 dry minutes once rain has passed. One small Open-Meteo call per 15 minutes.
+    30 dry minutes once rain has passed only when all non-rain hazard switches are off. One small Open-Meteo call per 15 minutes.
   - "Big forces" card (next to Tides): live Santa Ana gauge (LAX−Tonopah pressure gap + gusts at the passes,
     one multi-point Open-Meteo call), ocean currents + El Niño, solar wind; each tab has a "More" write-up.
   - NOAA/NWS contributes the official U.S. hourly forecast and precipitation probability without an API key.
@@ -140,3 +140,35 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 | 1.2.0 | New "Rain 48h" radar layer: model-forecast rain up to 48 hours ahead with slider and play |
 | 1.1.0 | Rain modal and card use one 24-hour window (no more 64% beside "dry"); chart axes show weekday + hour; version shown in header |
 | 1.0.0 | Baseline: wind particles and arrows tied to play/pause, expandable/full-screen radar, Big forces card, calendar rain ETAs, two-way Telegram bot |
+
+## v2.1.0 hazard monitoring and packaging
+
+Authoritative version: `APP_VERSION` in the dashboard HTML; no runtime or packaging version duplicates.
+This is a minor increment from 2.0.1 for backward-compatible configurable hazard monitoring.
+Storm Mode requests surface wind/gusts, UV and apparent temperature in its existing 15-minute model call
+(seven forecast hours); it checks NWS alerts independently every five minutes. Hazard evaluation runs
+once per minute and remains independent of radar failures. Data older than 30 minutes is not assessed.
+No server or dependencies are added to runtime. Existing watcher/bot thresholds are unchanged.
+Preferences use the separate browser key `wk_storm_hazards`; no existing storage schema changes.
+
+Additional validation (repository root):
+
+- `node tests/check-project.cjs`: inline JS syntax, JSON and release version consistency.
+- `node tests/storm-hazards.browser.cjs`: deterministic Chromium integration at 1480px and 375px.
+  Install Playwright outside the repository (`npm install --prefix "$env:TEMP/gitweather-validation" playwright`)
+  and set `$env:PLAYWRIGHT_MODULE="$env:TEMP/gitweather-validation/node_modules/playwright"`.
+  Install Chromium with `node "$env:PLAYWRIGHT_MODULE/cli.js" install chromium` if absent.
+  The fixture suppresses automatic weather startup, uses real page functions and controls, captures all
+  transports, and substitutes weather/map boundaries; it sends no account messages.
+- `python scripts/package.py HEAD <output-directory>`: allowlisted ZIP from the exact Git commit,
+  excluding local state and unrelated work; prints version, source SHA, size and SHA-256.
+- Extract that ZIP and run `node tests/storm-hazards.browser.cjs <extracted-directory>` using tests from
+  the source checkout. Serve the exact extracted page with `python -m http.server 8642 --directory
+  <extracted-directory>/weather-dashboard`; open `/weather-dashboard.html` to verify installation.
+
+Formatting: use existing compact HTML/JS style and `git diff --check`; no whole-file formatter is
+configured (see BACKLOG.md). Static analysis is syntax compilation, regression coverage and diff review;
+no linter is configured. Type checking is not applicable to this untyped JavaScript/static HTML project.
+The package is the build output; no transpilation or dependency bundling is needed.
+The protected main/PR merge policy remains in force; production and main-commit release remain pending
+until merge authorization, even when a feature branch and verified candidate package are ready.

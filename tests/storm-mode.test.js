@@ -167,7 +167,7 @@ test('page wiring: button, panel, exit path, slow pulse and reduced motion', () 
   assert.match(html, /id="stormBtn" onclick="toggleStormMode\(\)"/);
   assert.match(html, /id="ref-all"[^\n]*\n<button class="btn" id="stormTopBtn" onclick="toggleStormMode\(\)"/);
   assert.match(html, /ac\.resume\(\)\.catch\(/);
-  assert.match(html, /const APP_VERSION='2\.0\.1'/);
+  assert.match(html, /const APP_VERSION='2\.1\.0'/);
   assert.match(html, /id="stormPanel"/);
   assert.match(html, /if\(!on\)\{stopRadarMonitor\(\);stopStormMode\(\)\}/);
   assert.match(html, /animation:stormPulse 2s/);
@@ -236,4 +236,10 @@ test('time asleep or suspended does not count as dry', () => {
   let end = null;
   for (let m = 41; m <= 80 && !end; m++) if (S.stormTalk(s, clear, T0 + m * MIN).end) end = m;
   assert.equal(end, 70);
+});
+
+test('rain ending does not stop wind or other enabled hazard monitoring',()=>{
+ const ctx=page();
+ vm.runInContext("storm.prefs={rain:true,wind:true};stormHandle(storm,{say:null,push:false,end:true})",ctx);
+ assert.deepEqual(ctx.calls.full,[]);
 });

@@ -1,5 +1,32 @@
 # PLAN.md
 
+## Active milestone: v2.1.0 configurable Storm Mode hazards
+
+Outcome: rain or wind or both, plus optional UV, extreme feels-like temperatures and official warnings.
+Scope excludes background watcher changes, automatic start, new hazard data providers and security-header work.
+
+| Task | State |
+| --- | --- |
+| Independent six-hour forecast hazards, >10 mph wind/gusts, switches and browser persistence | done |
+| Combined readout, duplicate suppression, stale/missing data, location race protection | done |
+| Regression/browser/API validation and minor version/release documentation | done |
+| Trial ZIP and extracted fixture/live acceptance | done |
+| Exact-commit candidate packaging and extracted-artifact acceptance | in_progress |
+| Feature PR and remote verification | todo |
+| Production merge, main-source package, v2.1.0 tag and GitHub Release | blocked: merge requires user approval |
+
+Acceptance: all categories independently switch; rain stays functional; wind-only and concurrent hazards
+alert through existing channels; no false safe claim from missing forecast; no dry automatic shutdown
+with non-rain monitoring enabled; desktop/phone fit; deterministic and live checks pass.
+Validation: 167 Node tests, inline/JSON/watcher syntax, install-script parse and four live CDN fingerprints passed.
+Desktop (1480px) and phone (375px) hazard fixtures and live startup passed without page errors or overflow.
+The expanded live forecast request returned seven hourly and 24 rain intervals in mph/°F.
+Live Storm Mode start, model hazard display, switches and Escape passed at both widths; transports captured.
+Review covered normal/combined hazards, strict wind boundary, null data, stale feeds, request failure,
+location races, official updates and storage compatibility; no secrets or unrelated state included.
+Next action: commit reviewed source, package exact commit, verify extracted page, then PR.
+
+
 ## Latest milestone (released): v2.0.1 Storm Mode button at the top
 
 **Outcome:** the user couldn't find Storm Mode (below the first screen, in a row of radar buttons). A second

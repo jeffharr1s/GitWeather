@@ -15,9 +15,19 @@ Details on how it's built, the check commands and deployment are in [PROJECT.md]
 - A yellow line under the top banner (e.g. "Open-Meteo limit reached, retrying at 2:05 PM") means a free
   source is paused. The rest of the page keeps working; it clears by itself. The usage panel
   shows how much of each source's daily allowance is used (open Settings, then look under Today's API usage).
-- **⛈ Storm Mode** (top of the page, beside Refresh all; also on the Radar map): follows incoming rain on live NOAA radar and says how far away it is and
-  when it should arrive, with no refreshing. Keep the page open; voice stops if the phone locks. Radar sees rain in the
-  air, so light rain may not reach the ground. Esc or Exit turns it off.
+- **⛈ Storm Mode** (top of the page and on the Radar map): monitors radar rain plus wind/gusts
+  **over 10 mph**, UV **6 or higher**, feels-like heat **95°F or higher**, feels-like cold **32°F or lower**,
+  and official NWS alerts. Open **Hazards to monitor** to switch each category on or off; preferences
+  are saved in this browser. All categories start enabled. Rain and wind can alert together or separately.
+  Forecast hazards cover the next six hours with hourly model timing, not radar distance or measured wind.
+  Active hazards appear prominently even when radar shows no rain. Forecast data older than 30 minutes,
+  missing readings, and unavailable official checks are disclosed. Voice and configured browser/Telegram/
+  Pushover channels reuse the existing alert settings. Repeated readings do not repeat an alert; a forecast
+  hazard reaching its hour gets a new alert. Official alert updates are announced too.
+  Keep the page open; locked phones and suspended tabs can pause checks and voice. Monitoring stays on
+  until Esc or Exit when any non-rain category is enabled; rain-only mode retains its 30-minute dry exit.
+  Radar sees rain in the air, so light rain may not reach the ground. These thresholds are personal
+  preferences, and this feature does not cover every environmental hazard.
 - Telegram bot (@GitweatherBot): tap the buttons or send `/help`. It also messages you automatically about
   rain, wind, Santa Ana and heat. It runs on the PC, so the PC must be on. If it stops answering, see below.
 
