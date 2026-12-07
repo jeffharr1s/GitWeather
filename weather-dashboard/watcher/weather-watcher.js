@@ -1,12 +1,90 @@
-// Standalone background weather watcher — runs independently of the browser dashboard (which only
-// auto-refreshes/alerts while its tab is open). Meant to be triggered on a schedule by Windows Task
-// Scheduler (see install-task.ps1), not run as a long-lived process. Uses only Open-Meteo (free, no
-// key, no daily cap) so it never competes with the dashboard's own API budgets.
+// Background weather checks used by the always-on Telegram bot every ten minutes, or once via CLI.
+// An imported hazards.json applies dashboard categories, thresholds and location while the browser
+// is closed. Without an import, existing config.json rain/wind/Santa Ana/heat behavior is preserved.
+// Keyless Open-Meteo and NWS calls remain subject to provider quotas and timeouts.
 const fs = require('fs');
 const path = require('path');
+const crypto = require('node:crypto');
+const H = require('./hazard-profile');
 
 const CONFIG_PATH = path.join(__dirname, 'config.json');
 const STATE_PATH = path.join(__dirname, 'state.json');
+const HAZARDS_PATH = path.join(__dirname, 'hazards.json');
+
+function importHazardProfile(source, destination = HAZARDS_PATH) {
+  const profile = H.validateHazardProfile(JSON.parse(fs.readFileSync(source, 'utf8').replace(/^\uFEFF/, '')));
+  // Validate completely before touching the existing file; never read or write config credentials.
+  const temporary = destination + '.tmp';
+  fs.writeFileSync(temporary, JSON.stringify(profile, null, 2) + '\n');
+  try { fs.renameSync(temporary, destination); }
+  finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
+  return profile;
+}
+
+function loadHazardProfile() {
+  return fs.existsSync(HAZARDS_PATH) ? H.validateHazardProfile(JSON.parse(fs.readFileSync(HAZARDS_PATH, 'utf8'))) : null;
+}
+
+async function hazardJson(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error(`Weather provider HTTP ${response.status}`);
+  return response.json();
+}
+
+async function runHazardAlerts(cfg, rawProfile, dependencies = {}) {
+  const profile = H.validateHazardProfile(rawProfile);
+  const get = dependencies.getJson || hazardJson;
+  const read = dependencies.loadState || loadState;
+  const save = dependencies.saveState || saveState;
+  const send = dependencies.send || (text => sendTelegram(cfg.telegramToken, cfg.telegramChatId, text));
+  const now = dependencies.now ?? Date.now();
+  const { lat, lon } = profile.location;
+  const point = `latitude=${lat}&longitude=${lon}`;
+  const weatherEnabled = ['rain', 'wind', 'uv', 'heat', 'cold'].some(k => profile.enabled[k]);
+  const request = async (enabled, url, kind) => {
+    if (!enabled) return null;
+    try {
+      const data = await get(url);
+      if (kind === 'official' ? !Array.isArray(data?.features) : !Array.isArray(data?.hourly?.time)) throw new Error('Malformed provider data');
+      return data;
+    } catch (e) {
+      // Do not expose provider bodies or credential-bearing URLs in Telegram or logs.
+      console.error(`${kind} hazard data unavailable; other categories continue.`);
+      return null;
+    }
+  };
+  const [weather, air, official] = await Promise.all([
+    request(weatherEnabled, `https://api.open-meteo.com/v1/forecast?${point}&hourly=precipitation_probability,wind_speed_10m,wind_gusts_10m,uv_index,apparent_temperature&forecast_hours=7&temperature_unit=fahrenheit&wind_speed_unit=mph&timeformat=unixtime`, 'weather'),
+    request(profile.enabled.aqi, `https://air-quality-api.open-meteo.com/v1/air-quality?${point}&hourly=us_aqi&forecast_hours=7&timeformat=unixtime`, 'air'),
+    request(profile.enabled.official, `https://api.weather.gov/alerts/active?point=${lat},${lon}`, 'official'),
+  ]);
+  const weatherResult = H.evaluateHazards(weather?.hourly, { ...profile, enabled: { ...profile.enabled, aqi: false } }, now, true);
+  const airResult = H.evaluateHazards(air?.hourly, { ...profile, enabled: { aqi: profile.enabled.aqi } }, now);
+  const candidates = [...weatherResult.items, ...airResult.items, ...(official ? H.officialHazards(official, now) : [])];
+  const missing = [...weatherResult.missing, ...airResult.missing];
+  if (profile.enabled.official && !official) missing.push('official alerts');
+  if (missing.length) candidates.push({ key: 'coverage', at: now, text: `Hazard data unavailable or incomplete for: ${missing.join(', ')}. Monitoring continues; this is not an all-clear.` });
+  const state = read();
+  const profileId = crypto.createHash('sha256').update(JSON.stringify(profile)).digest('hex').slice(0, 16);
+  if (state.hazardProfileId !== profileId) { state.hazardProfileId = profileId; state.hazardAlerts = {}; }
+  state.hazardAlerts ||= {};
+  const cooldown = Number.isFinite(cfg.alertCooldownMinutes) && cfg.alertCooldownMinutes >= 1 ? cfg.alertCooldownMinutes : 180;
+  const sent = [];
+  for (const item of candidates) {
+    const phase = item.at <= now ? 'now' : 'forecast';
+    const key = `${item.key}:${phase}`;
+    if (state.hazardAlerts[key] && now - state.hazardAlerts[key] < cooldown * 60000) continue;
+    await send(`GitWeather: ${item.text}`);
+    state.hazardAlerts[key] = now;
+    save(state); // A later transport failure must not erase earlier successful delivery cooldowns.
+    sent.push(item);
+  }
+  // Remove expired identities so warning updates do not grow state without bound.
+  for (const [key, at] of Object.entries(state.hazardAlerts)) if (now - at >= cooldown * 60000) delete state.hazardAlerts[key];
+  save(state);
+  if (!sent.length) console.log('No new hazard alerts.');
+  return sent;
+}
 
 function loadConfig() {
   if (!fs.existsSync(CONFIG_PATH)) {
@@ -117,6 +195,9 @@ function checkHeat(hours, cfg, ready) {
 // One alert pass: fetch, check, send, persist cooldowns. Used by main() (scheduled one-shot) and by
 // telegram-bot.js (every 10 min inside the always-on bot).
 async function runAlerts(cfg) {
+  // Reload at every tick: an import takes effect in an already-running bot without restarting it.
+  const profile = loadHazardProfile();
+  if (profile) return runHazardAlerts(cfg, profile);
   const state = loadState();
   const data = await fetchForecast(cfg.lat, cfg.lon);
   const hours = nextHours(data.hourly, 6, data.current?.time);
@@ -146,11 +227,17 @@ function requireTelegramConfig(cfg) {
 }
 
 async function main() {
+  if (process.argv[2] === '--import-hazards') {
+    if (!process.argv[3]) throw new Error('Usage: node weather-watcher.js --import-hazards <profile.json>');
+    const profile = importHazardProfile(process.argv[3]);
+    console.log(`Imported hazard profile for ${profile.location.lat}, ${profile.location.lon}. Existing credentials preserved. The running bot reloads this on its next 10-minute check.`);
+    return;
+  }
   const cfg = loadConfig();
   requireTelegramConfig(cfg);
   await runAlerts(cfg);
 }
 
-module.exports = { loadConfig, requireTelegramConfig, runAlerts, sendTelegram, detectSantaAna, nextHours, localHourIso, fmtHour };
+module.exports = { loadConfig, requireTelegramConfig, runAlerts, runHazardAlerts, importHazardProfile, loadHazardProfile, sendTelegram, detectSantaAna, nextHours, localHourIso, fmtHour };
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

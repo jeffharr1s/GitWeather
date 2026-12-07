@@ -12,7 +12,10 @@ ref = sys.argv[1]
 out = Path(sys.argv[2]).resolve()
 commit = 'WORKTREE (uncommitted trial)' if ref == 'WORKTREE' else subprocess.check_output(['git', 'rev-parse', ref + '^{commit}'], text=True).strip()
 files = ['weather-dashboard/weather-dashboard.html', 'weather-dashboard/run-local-server.bat',
-         'README.md', 'PROJECT.md', 'CHANGELOG.md', 'RELEASE-NOTES.md']
+         'README.md', 'PROJECT.md', 'CHANGELOG.md', 'RELEASE-NOTES.md',
+         'weather-dashboard/watcher/weather-watcher.js', 'weather-dashboard/watcher/hazard-profile.js',
+         'weather-dashboard/watcher/telegram-bot.js', 'weather-dashboard/watcher/config.example.json',
+         'weather-dashboard/watcher/install-task.ps1']
 if ref == 'WORKTREE':
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as trial:
@@ -24,6 +27,8 @@ else:
 with zipfile.ZipFile(io.BytesIO(archive)) as package:
     assert sorted(name for name in package.namelist() if not name.endswith('/')) == sorted(files)
     html = package.read(files[0]).decode('utf-8')
+    inline = html.split('// HAZARD-PROFILE-START\n', 1)[1].split('// HAZARD-PROFILE-END', 1)[0].strip()
+    assert inline == package.read('weather-dashboard/watcher/hazard-profile.js').decode('utf-8').strip()
     version = re.search(r"const APP_VERSION='(\d+\.\d+\.\d+)'", html).group(1)
     for name in ['CHANGELOG.md', 'RELEASE-NOTES.md']:
         assert version in package.read(name).decode('utf-8')

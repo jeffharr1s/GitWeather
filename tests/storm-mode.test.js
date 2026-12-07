@@ -167,7 +167,7 @@ test('page wiring: button, panel, exit path, slow pulse and reduced motion', () 
   assert.match(html, /id="stormBtn" onclick="toggleStormMode\(\)"/);
   assert.match(html, /id="ref-all"[^\n]*\n<button class="btn" id="stormTopBtn" onclick="toggleStormMode\(\)"/);
   assert.match(html, /ac\.resume\(\)\.catch\(/);
-  assert.match(html, /const APP_VERSION='2\.1\.0'/);
+  assert.match(html, /const APP_VERSION='2\.2\.0'/);
   assert.match(html, /id="stormPanel"/);
   assert.match(html, /if\(!on\)\{stopRadarMonitor\(\);stopStormMode\(\)\}/);
   assert.match(html, /animation:stormPulse 2s/);

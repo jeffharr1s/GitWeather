@@ -21,7 +21,7 @@ test('missing, null and nonnumeric readings never become safe or hazardous measu
 });
 test('past hours excluded, current hour included, six hour boundary enforced',()=>{
  const d={hourly:{time:[t-3600,t-1800,t+6*3600,t+7*3600],wind_speed_10m:[99,11,20,30]}};
- assert.equal(stormHazards(d,prefs,now)[0].at,now-1800000);
+ assert.equal(stormHazards(d,prefs,now)[0].at,now+6*3600000,'unaligned past timestamps cannot masquerade as current-hour model data');
  d.hourly.wind_speed_10m=[99,0,20,30];assert.equal(stormHazards(d,prefs,now)[0].at,now+6*3600000);
  d.hourly.wind_speed_10m=[99,0,0,30];assert.equal(stormHazards(d,prefs,now).length,0);
 });
@@ -31,7 +31,7 @@ function page(){
  const ctx={Date,console,localStorage:{getItem(){return null},setItem(){}},document:{getElementById:id=>els[id]||=( {})},storm:null,stormHandle(s,o){sent.push(o.say)},renderStorm(){},log(){},nwsAlertLive(a,n){return Date.parse(a.expires)>n}};
  vm.createContext(ctx);vm.runInContext(html.slice(from,to)+html.slice(start,end),ctx);
  ctx.storm={prefs:{...prefs,official:true},hazardData:data({wind_speed_10m:[20]}),hazardTs:Date.now(),hazardSent:{},officialAlerts:[],officialTs:Date.now()};
- ctx.storm.hazardData.hourly.time=[Math.floor(Date.now()/1000)];
+ ctx.storm.hazardData.hourly.time=[Math.floor(Date.now()/3600000)*3600];
  return {ctx,els,sent,check(){vm.runInContext('stormCheckHazards(storm)',ctx)}};
 }
 test('repeated checks do not repeat alerts, stale data stops claims, recovery re-alerts',()=>{
@@ -59,5 +59,24 @@ test('forecast requests reject malformed data and retry failure, guard same-lati
  ctx.fetchWithTimeout=async()=>({ok:true,json:async()=>({})});await ctx.stormModel(s);
  assert.equal(s.hazardData,undefined);assert.ok(Date.now()-s.modelTs>=14*60000);
  let resolve;s.modelTs=0;ctx.fetchWithTimeout=()=>new Promise(r=>{resolve=r});const pending=ctx.stormModel(s);s.lon=-118;
- resolve({ok:true,json:async()=>({hourly:{time:[Math.floor(Date.now()/1000)]}})});await pending;assert.equal(s.hazardData,undefined);
+ resolve({ok:true,json:async()=>({hourly:{time:[Math.floor(Date.now()/3600000)*3600]}})});await pending;assert.equal(s.hazardData,undefined);
+});
+
+test('AQI fetch skips disabled monitoring, rejects old-location responses and retries failure',async()=>{
+ const begin=html.indexOf('async function stormAir(s)'),end=html.indexOf('// One model request',begin);
+ let requested=0;
+ const ctx={Date,Array,Math,storm:null,cooldownReason(){return false},recordApiUsage(){},omCost(){return 1},stormCheckHazards(){},renderStorm(){},log(){},omFailed(){throw Error('HTTP failure')}};
+ vm.createContext(ctx);vm.runInContext(html.slice(begin,end),ctx);
+ const s=ctx.storm={prefs:{aqi:false},lat:33,lon:-117};ctx.fetchWithTimeout=async()=>{requested++;return {ok:true,json:async()=>({hourly:{time:[]}})}};
+ await ctx.stormAir(s);assert.equal(requested,0);
+ s.prefs.aqi=true;let resolve;ctx.fetchWithTimeout=()=>new Promise(r=>{resolve=r});const pending=ctx.stormAir(s);s.lon=-118;
+ resolve({ok:true,json:async()=>({hourly:{time:[]}})});await pending;assert.equal(s.airData,undefined);
+ s.airCheck=0;ctx.fetchWithTimeout=async()=>{throw Error('offline')};await ctx.stormAir(s);assert.ok(Date.now()-s.airCheck>=14*60000);
+});
+
+test('failed browser storage does not replace active thresholds',()=>{
+ const p=page();p.ctx.storm.thresholds={windMph:10,uv:6,heatF:95,coldF:32,aqi:101,rainPct:20};
+ for(const [key,value] of Object.entries(p.ctx.storm.thresholds))p.els['stormThreshold-'+key]={value:String(value)};
+ p.els['stormThreshold-windMph'].value='30';p.ctx.localStorage.setItem=()=>{throw Error('storage unavailable')};
+ vm.runInContext('saveStormThresholds()',p.ctx);assert.equal(p.ctx.storm.thresholds.windMph,10);assert.match(p.els.stormSettingsStatus.textContent,/Not saved: storage unavailable/);
 });

@@ -105,3 +105,11 @@ test('uv: burn times use the dashboard formula at the peak', () => {
   // Peak UV 7 → fair skin (MED 250): 250 / (1.5 × 7) ≈ 24 min.
   assert.match(B.fmtUv(weather()), /fair: 24 min/);
 });
+
+test('alerts reports imported thresholds, disabled categories and profile location',()=>{
+ const H=require('../weather-dashboard/watcher/hazard-profile');
+ const p=H.validateHazardProfile({schemaVersion:1,location:{lat:34,lon:-118},enabled:{...H.HAZARD_DEFAULT_ENABLED,wind:false},thresholds:{...H.HAZARD_DEFAULT_THRESHOLDS,aqi:151,uv:4}});
+ const out=B.fmtAlerts(CFG,{},Date.now(),p);
+ assert.match(out,/Imported Storm Mode alerts/);assert.match(out,/Alert location: 34, -118/);assert.match(out,/Wind: off/);assert.match(out,/US AQI: ≥ 151/);assert.match(out,/UV: ≥ 4/);
+ assert.match(B.fmtAlerts(CFG,{}),/speed or gust ≥ 25 mph/);
+});

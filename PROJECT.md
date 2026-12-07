@@ -9,7 +9,7 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
 ## Architecture
 
 - `weather-dashboard/weather-dashboard.html`: the whole app. One static HTML file with inline CSS and JS,
-  no build step. Libraries from CDN: Chart.js 4.4.1, Leaflet 1.9.4 (cdnjs), satellite.js 5.0.0 (jsDelivr, SRI-pinned).
+  no runtime build step (the shared hazard source is embedded with `node scripts/sync-hazards.cjs`). Libraries from CDN: Chart.js 4.4.1, Leaflet 1.9.4 (cdnjs), satellite.js 5.0.0 (jsDelivr, SRI-pinned).
   - Data: NOAA/NWS and Open-Meteo (keyless forecast sources), Visual Crossing, OpenWeatherMap, Tomorrow.io (optional keyed sources), NOAA tides, NOAA SWPC,
     RainViewer, CelesTrak, Launch Library 2, Open-Meteo Marine, NOAA SWPC solar-wind summaries (all keyless).
   - Default Rain timeline spans the current hour minus two hours through plus ten hours
@@ -172,3 +172,42 @@ no linter is configured. Type checking is not applicable to this untyped JavaScr
 The package is the build output; no transpilation or dependency bundling is needed.
 The protected main/PR merge policy remains in force; production and main-commit release remain pending
 until merge authorization, even when a feature branch and verified candidate package are ready.
+
+## v2.2.0 shared hazard settings and background alerts
+
+The current candidate is v2.2.0 (minor feature increase from task starting version 2.1.0), superseding
+unreleased v2.1.0. APP_VERSION remains authoritative; no runtime/package version duplicate exists.
+`weather-dashboard/watcher/hazard-profile.js` is authoritative for profile validation and numeric rules.
+`scripts/sync-hazards.cjs` embeds it between HAZARD-PROFILE markers inside the dashboard; `--check`
+compares them exactly. Run the sync command after editing the shared source, then source checks.
+This keeps the deployed dashboard a single static HTML file; no new public file or CDN dependency.
+
+- Thresholds: wind strictly greater than configured mph; UV/heat/AQI at least the limit; cold at most
+  the limit. Numeric range/step validation and cold < heat apply in both browser and watcher.
+- Seven UTC hourly slots (current hour plus six) must have readings for full coverage. Both wind and
+  gust values are required to claim complete wind coverage. Available hazards still alert across gaps.
+- AQI uses the independent Open-Meteo air-quality/CAMS `us_aqi` hourly endpoint, refreshed every 15
+  minutes in Storm Mode. Weather and AQI fetch age must be under 30 minutes; missing data is explicit.
+- New local browser key `wk_storm_thresholds`; existing `wk_storm_hazards` booleans are preserved with
+  AQI enabled by default. No migration of existing credentials or watcher configuration.
+- Profile schema version 1 is separate from app version: allowlisted enabled categories, thresholds,
+  and coordinates only. Browser exports `gitweather-hazards.json`; watcher CLI `--import-hazards <file>`
+  validates then atomically replaces local gitignored `hazards.json`. Credentials/state are untouched.
+- Updated bot reloads profiles on each ten-minute alert tick. A one-time restart is required to load
+  upgraded runtime code. No browser-to-filesystem auto-sync is claimed. No import means legacy alerts.
+- Profile alert data calls run independently with ten-second timeouts. Failed/missing sources produce
+  coverage warnings while available hazards continue. Per-category/phase cooldowns are preserved after
+  each successful delivery, including when a later send fails. Profile changes reset only profile cooldowns.
+- `/alerts` describes imported settings; interactive weather commands retain their existing config location.
+
+Validation adds `node tests/hazard-install.cjs [extracted-directory]` for isolated CLI import, matching
+captured alerts, preserved credentials, persisted cooldowns, re-import and invalid profile rejection.
+`node tests/storm-hazards.browser.cjs [extracted-directory]` now downloads the real browser export and
+executes that installed-watcher acceptance at desktop/phone sizes. Fixtures send no account messages.
+`node tests/dashboard-live.browser.cjs [extracted-directory]` starts the full dashboard/Storm Mode with
+live weather and AQI, checks switches/default numeric input and Escape. Expected ERR_ABORTED RainViewer
+tile cancellations when overlays are removed are counted separately from unexpected network failures.
+`node tests/check-project.cjs` also checks generated/shared source consistency.
+The ZIP now contains the watcher runtime module, bot, installer and sanitized config template as well
+as the dashboard/launcher/docs; personal config, profiles, state and logs are excluded.
+Release still requires the main PR merge workflow; local account installation is not part of fixture tests.

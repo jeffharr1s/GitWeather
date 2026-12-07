@@ -6,3 +6,5 @@ for(const file of ['vercel.json','weather-dashboard/vercel.json','weather-dashbo
 const version=html.match(/const APP_VERSION='(\d+\.\d+\.\d+)'/)[1];
 for(const file of ['CHANGELOG.md','RELEASE-NOTES.md'])if(!fs.readFileSync(file,'utf8').includes(version))throw Error(`${file} missing ${version}`);
 console.log(`PASS: ${count} inline scripts compile, three JSON files parse, release documents match v${version}`);
+
+require('node:child_process').execFileSync(process.execPath,['scripts/sync-hazards.cjs','--check'],{stdio:'inherit'});

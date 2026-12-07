@@ -1,80 +1,119 @@
-# GitWeather v2.1.0 release notes
+# GitWeather v2.2.0 release notes
 
-Candidate status: implementation prepared for PR; production release pending main merge approval.
+Candidate status: source prepared for PR review; production merge/tag/release pending the main merge workflow.
+This minor version supersedes the unpublished v2.1.0 wind-monitoring candidate.
 
 ## What changed
 
-Storm Mode can alert for rain, wind, or both, with optional UV, extreme feels-like temperatures,
-and official NWS warnings/watches/advisories. Wind triggers strictly above 10 mph for speed or gusts.
-Open Hazards to monitor to enable or disable each category. All start enabled; settings persist in
-this browser. Forecast hazards use hourly Open-Meteo estimates for the next six hours, refreshed
-15-minutely; NWS checks run every five minutes. Evaluation runs every minute while the tab runs.
-Non-rain monitoring stays on until Exit; rain-only monitoring retains the 30-minute dry exit.
+Storm Mode now offers editable numeric thresholds, independent modeled US AQI alerts, and an exportable
+settings profile for the background PC watcher. Defaults are wind/gusts >10 mph, UV ≥6, feels-like heat
+≥95°F, cold ≤32°F, and US AQI ≥101. All categories start enabled, including radar rain and official NWS
+alerts. Switches and thresholds persist locally. Settings reject invalid ranges/steps and cold ≥ heat.
 
-Authoritative version: dashboard `APP_VERSION`, 2.1.0 (minor feature increment from 2.0.1).
-Runtime/package version duplicates: none; ZIP naming reads this constant.
+A single shared hazard evaluator powers browser and watcher numeric checks. The dashboard embeds the
+shared source; no extra public script, runtime dependency, API key or backend is introduced. The PC
+watcher can run while the browser is closed using the same imported switches, thresholds and location.
+Background rain uses forecast probability (default ≥20%), while browser rain retains radar tracking.
 
-## Setup, migration and compatibility
+Complete coverage requires all seven hourly slots through the six-hour window, and both speed and
+gust readings for wind. Available hazards still alert across gaps, but incomplete data never receives
+an unqualified six-hour all-clear. Weather/AQI fetch age must be under 30 minutes in the browser.
+AQI uses CAMS via Open-Meteo on a separate request; one source failing does not suppress the others.
+NWS expiry is checked at evaluation time. Background coverage failures send cooldown-gated notices.
+Successful sends persist immediately so later delivery failure cannot erase earlier cooldowns.
 
-No new API keys, runtime packages, server or migration required. Existing credentials are preserved.
-A new localStorage key `wk_storm_hazards` saves only booleans; delete that key to restore defaults.
-The PC watcher and Telegram bot retain their own configuration and thresholds.
-Model wind is not a measured gust sensor. UV/temperature thresholds are defaults, not comprehensive
-personal safety limits. Air quality is not independently monitored by this feature. Keep official
-alerts enabled for hazards outside the numeric categories. Closed, locked or suspended tabs cannot
-provide reliable continuous monitoring; configured account transports require existing credentials.
+## Version, documentation and migration
 
-## Verification commands and results
+Authoritative version: dashboard APP_VERSION 2.2.0; no runtime/packaging version duplicates.
+This is a backward-compatible minor increase from task starting version 2.1.0.
+Existing wk_storm_hazards switches are preserved; AQI defaults on. New key: wk_storm_thresholds.
+No existing storage/backup schema is changed. The new transferable profile has separate schemaVersion 1.
+README and PROJECT document browser settings, watcher upgrade/import, compatibility and recovery;
+PLAN records acceptance/progress, BACKLOG removes these implemented ideas and lists deferred work.
 
-Run in repository root (PowerShell):
+Existing config.json credentials, state and legacy watcher behavior are preserved without an import.
+Install/update the new watcher code and restart the bot once to load it. Afterward it reloads hazards.json
+on every ten-minute check, so new imports need no restart. No automatic browser-to-disk sync is claimed.
+/alerts reports the imported profile; interactive bot weather commands keep their config.json location.
 
-1. `node --test --test-reporter=dot (Get-ChildItem tests/*.test.js).FullName` — 167 tests passed.
-2. `node tests/check-project.cjs` — inline JS syntax, JSON and version consistency.
-3. `node --check weather-dashboard/watcher/weather-watcher.js` and
-   `node --check weather-dashboard/watcher/telegram-bot.js` — syntax passed.
-4. `node tests/check-cdn-online.js` — all four live CDN fingerprints matched.
-5. `node tests/storm-hazards.browser.cjs` — 1480px/375px fixture passed: combined hazards,
-   independent switches, persistence, deduplication, stale data, layout and zero page errors.
-6. `node tests/dashboard-live.browser.cjs` — live keyless dashboard startup at both widths:
-   zero page/console errors, failed requests and horizontal overflow. Storm Mode started from the top
-   button, loaded live wind/gust data, exposed enabled switches and exited with Escape.
-7. PowerShell parser check of `weather-dashboard/watcher/install-task.ps1` — passed.
-8. `git diff --check` and `git diff --cached --check` — whitespace gates before commit.
+## Validation and review
 
-Browser scripts require Playwright and Chromium; installation and module path are in PROJECT.md.
-Formatting uses existing style and whitespace checks; static analysis uses syntax checks and review.
-No configured linter or TypeScript/type checker exists; type checking is inapplicable to untyped JS.
-No compilation pipeline exists: the static HTML and launcher are the build deliverables.
-Live Open-Meteo request validated seven hourly and 24 rain intervals with mph/°F units.
-Real voice audibility, real showers, keyed providers and real account message delivery are not
-covered by fixture transports; credentials are intentionally not required for deterministic tests.
+Commands run from the repository root (PowerShell):
 
-## Package and manual acceptance
+- `node scripts/sync-hazards.cjs` regenerates the inline source;
+  `node scripts/sync-hazards.cjs --check` verifies exact shared/inline equality.
+- `node --test --test-reporter=dot (Get-ChildItem tests/*.test.js).FullName` — 182/182 passed; regression suite covers
+  thresholds, AQI, complete coverage, time/phase boundaries, expiry, independent failures, storage errors,
+  import safety, cooldown persistence and existing watcher/bot behavior.
+- `node tests/check-project.cjs` — five inline scripts compile, JSON/version consistency and shared code.
+- `node --check` on watcher, bot, shared hazard module and browser/install test scripts — syntax checks.
+- PowerShell parser check of `weather-dashboard/watcher/install-task.ps1` — installation script syntax.
+- `node tests/check-cdn-online.js` — four live CDN integrity fingerprints.
+- `node tests/storm-hazards.browser.cjs` — Chromium 1480px and 375px: combined hazards/AQI, valid and
+  invalid threshold changes, switches, saved reload state, real browser download to isolated watcher
+  import, matching captured alerts, incomplete/stale data and layout, with no page errors.
+- `node tests/dashboard-live.browser.cjs` — full live keyless dashboard/Storm Mode startup, weather and
+  AQI loaded, wind/AQI switches enabled, default wind input, Escape, page/console errors and overflow.
+  Expected ERR_ABORTED RainViewer tile cancellations on layer removal are reported separately.
+- `node tests/hazard-install.cjs` — isolated CLI installation/import, captured matching alerts, credentials
+  preserved, persistent cooldowns, re-import and invalid-file rejection; no real account messages.
+- `python scripts/package.py WORKTREE <output-directory>` — trial allowlisted package and contents check.
+- `git diff --check` and `git diff --cached --check` — formatting/whitespace gates before source commit.
 
-1. Prerequisites: Python 3, an HTTP-capable browser and internet for CDN/weather endpoints.
-2. For a trial, run `python scripts/package.py WORKTREE <output-directory>`.
-   After source commit, run `python scripts/package.py HEAD <output-directory>`; record its printed
-   source commit, version, filename, byte size and SHA-256. The ZIP includes only the dashboard,
-   local launcher, README, PROJECT, changelog and these notes. Local credentials/state are excluded.
-3. Extract `GitWeather-v2.1.0.zip`. Run
-   `python -m http.server 8642 --directory <extracted-directory>/weather-dashboard`.
-   Open `http://localhost:8642/weather-dashboard.html`; expect v2.1.0 and a loaded dashboard.
-   On Windows the included `weather-dashboard/run-local-server.bat` runs the equivalent server.
-4. Click Storm Mode, then Hazards to monitor. Wind/gusts >10 mph should alert even without rain.
-   Rain continues its radar distance/arrival behavior. Each other enabled category appears when its
-   threshold is reached; multiple categories coexist. Disable a category: it stops announcing.
-   Exit and reopen: switches retain their state. Voice off mutes speech while leaving pushes enabled.
-5. From the source checkout run `node tests/storm-hazards.browser.cjs <extracted-directory>` and
-   `node tests/dashboard-live.browser.cjs <extracted-directory>` to execute controlled failure/edge
-   checks and real startup against the packaged file. The fixture verifies missing/stale handling
-   without waiting for real bad weather, and never sends messages. Threshold boundary tests verify
-   10 mph does not alert, values above it do, and null readings do not become weather claims.
-6. Stop the server with Ctrl+C and Exit Storm Mode. Only browser preferences/cache persist; remove
-   `wk_storm_hazards` to reset these switches. Rollback: serve the prior HTML; no storage migration.
+Formatting uses existing project style plus whitespace gates; no whole-file formatter or linter is
+configured. Static analysis uses syntax compilation and diff review. Type checking is inapplicable to
+untyped JS. Build validation synchronizes/checks shared code and packages the static HTML/Node runtime.
+Live AQI request returned seven UTC hourly timestamps and seven US AQI readings.
+Final review covers normal, failure/boundary behavior, secrets, credentials, persistence and old configs.
+Actual command outcomes and exact-commit artifact metadata are recorded in the delivery report/PR.
 
-## Publication state and limitations
+## Manual setup and acceptance
 
-Source commit, verified push, package checksum/size/location and PR are reported with the delivery.
-Production merge requires approval under PROJECT.md. No production deployment, v2.1.0 tag or GitHub
-Release is claimed here. Release packaging must be rebuilt from the eventual approved main commit,
-then verified, attached with its checksum, downloaded and compared before marking release completed.
+1. Prerequisites: Python 3, Node 18+ for background alerts, an HTTP-capable browser and internet for
+   CDN/Open-Meteo/NWS. Existing background Telegram credentials are required only for real delivery.
+2. Build candidate: `python scripts/package.py WORKTREE <output-directory>`. After source commit,
+   `python scripts/package.py HEAD <output-directory>` uses only that exact commit's allowlisted files.
+   Record its source SHA, version, filename, byte size and SHA-256. Extract GitWeather-v2.2.0.zip.
+3. Run `python -m http.server 8642 --directory <extracted-directory>/weather-dashboard` and open
+   http://localhost:8642/weather-dashboard.html. Expect v2.2.0 and a loaded dashboard.
+   The included weather-dashboard/run-local-server.bat serves the same page on Windows.
+4. Click Storm Mode → Hazards to monitor. Set wind to 40, Save thresholds: model wind/gusts ≤40 should
+   stop triggering, while other categories continue. Set cold ≥ heat and save: expect rejection and
+   previous active thresholds retained. Blank/out-of-range inputs cannot save. Reload/reopen: settings persist.
+5. Enable AQI and set its numeric limit. Qualifying US AQI appears independently of rain/wind. Disable
+   AQI: it stops alerting. Missing AQI or partial hourly readings must be disclosed, not called safe.
+6. Save and click Export for background watcher. The downloaded gitweather-hazards.json contains only
+   switches, thresholds and location, never Telegram/API credentials. Unsaved threshold edits block export.
+7. Install/update watcher runtime files in weather-dashboard/watcher without replacing config.json,
+   state.json, hazards.json or logs. For a new installation only, copy config.example.json to config.json
+   and fill in Telegram credentials locally. Restart/install the upgraded bot once:
+   `powershell -NoProfile -ExecutionPolicy Bypass -File .\weather-dashboard\watcher\install-task.ps1`.
+8. Import: `node .\weather-dashboard\watcher\weather-watcher.js --import-hazards "path\to\gitweather-hazards.json"`.
+   Expect validation success and credentials preserved. The updated running bot uses it next ten-minute
+   check. /alerts shows imported switches, thresholds and coordinates. Close the dashboard; the PC bot
+   continues while the PC is running. Re-export/import after browser setting changes.
+9. Controlled acceptance from source checkout (Playwright/Chromium setup is in PROJECT.md):
+   `node tests/storm-hazards.browser.cjs <extracted-directory>` and
+   `node tests/dashboard-live.browser.cjs <extracted-directory>`.
+   Also run `node tests/hazard-install.cjs <extracted-directory>`.
+   The browser fixture downloads the real profile and exercises the packaged CLI in a temporary
+   installation with captured transports. No real messages, credentials, task or persistent user state.
+10. Failure cases: invalid imported profile must preserve the prior file. AQI/weather failure must not
+    suppress available categories; incomplete sources produce coverage disclosure/warnings. Exactly the
+    wind threshold does not alert, above it does; cold/heat/UV/AQI limits are inclusive. Tests execute these
+    cases deterministically without waiting for real hazardous weather.
+
+## Cleanup, rollback and limitations
+
+Exit/Escape stops browser monitoring; Ctrl+C stops the local server. Browser preferences/cache persist;
+remove only wk_storm_hazards and wk_storm_thresholds to reset the new settings. Import persists local
+hazards.json; rename it to hazards.json.disabled to return to legacy watcher alerts, or restore the old
+profile. Credentials and existing state remain intact. Test installations are temporary and cleaned up.
+The real installation step replaces/restarts the GitWeatherWatcher task; importing alone does not.
+
+Forecasts are modeled, not personal sensors or comprehensive safety guarantees. AQI is regional CAMS
+model data. Browser suspension can delay checks; background checks need a running PC, upgraded bot,
+valid Telegram configuration and network. Real account delivery and audible voice remain outside fixture
+coverage. This task does not apply a profile to the user's live browser/account or restart their real bot.
+Production merge requires approval under PROJECT.md. No v2.2.0 tag or GitHub Release is claimed until
+merge, main-commit packaging, deployment validation, release upload and downloaded-checksum verification.

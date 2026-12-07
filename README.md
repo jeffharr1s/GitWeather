@@ -15,21 +15,52 @@ Details on how it's built, the check commands and deployment are in [PROJECT.md]
 - A yellow line under the top banner (e.g. "Open-Meteo limit reached, retrying at 2:05 PM") means a free
   source is paused. The rest of the page keeps working; it clears by itself. The usage panel
   shows how much of each source's daily allowance is used (open Settings, then look under Today's API usage).
-- **⛈ Storm Mode** (top of the page and on the Radar map): monitors radar rain plus wind/gusts
-  **over 10 mph**, UV **6 or higher**, feels-like heat **95°F or higher**, feels-like cold **32°F or lower**,
-  and official NWS alerts. Open **Hazards to monitor** to switch each category on or off; preferences
-  are saved in this browser. All categories start enabled. Rain and wind can alert together or separately.
-  Forecast hazards cover the next six hours with hourly model timing, not radar distance or measured wind.
-  Active hazards appear prominently even when radar shows no rain. Forecast data older than 30 minutes,
-  missing readings, and unavailable official checks are disclosed. Voice and configured browser/Telegram/
-  Pushover channels reuse the existing alert settings. Repeated readings do not repeat an alert; a forecast
-  hazard reaching its hour gets a new alert. Official alert updates are announced too.
-  Keep the page open; locked phones and suspended tabs can pause checks and voice. Monitoring stays on
-  until Esc or Exit when any non-rain category is enabled; rain-only mode retains its 30-minute dry exit.
-  Radar sees rain in the air, so light rain may not reach the ground. These thresholds are personal
-  preferences, and this feature does not cover every environmental hazard.
+- **⛈ Storm Mode** (top of the page and on the Radar map): monitors radar rain plus wind/gusts,
+  UV, feels-like heat/cold, air quality (US AQI), and official NWS alerts. Open **Hazards to monitor**
+  to switch categories on/off and edit their numeric thresholds, then press **Save thresholds**.
+  Defaults: wind/gusts **over 10 mph**, UV **≥6**, feels-like heat **≥95°F**, cold **≤32°F**, US AQI **≥101**.
+  All categories start enabled. Settings persist in this browser; existing switches are preserved.
+  Radar rain and forecast hazards can alert separately or together. Hourly model timing covers the
+  current hour through six hours ahead; it is not measured wind or an exact countdown.
+  Missing readings and stale weather/AQI feeds are disclosed; incomplete coverage cannot produce
+  an unqualified six-hour all-clear. Voice and browser/Telegram/Pushover channels use existing settings.
+  Keep the page open for browser alerts. Locked/suspended tabs may pause checks. Esc or Exit stops
+  monitoring; rain-only monitoring keeps its 30-minute dry exit. For alerts with the page closed,
+  export these settings into the PC watcher as described below. Re-export/import after changes.
 - Telegram bot (@GitweatherBot): tap the buttons or send `/help`. It also messages you automatically about
   rain, wind, Santa Ana and heat. It runs on the PC, so the PC must be on. If it stops answering, see below.
+
+## Use the same hazard settings with the dashboard closed
+
+The existing PC bot checks every 10 minutes. It needs Node 18+, internet, a running/logged-in PC,
+and its existing Telegram configuration. Browser and PC settings are separate until you export/import.
+
+1. Install the new watcher runtime files (`weather-watcher.js`, `hazard-profile.js`, `telegram-bot.js`
+   and `install-task.ps1`) in `weather-dashboard/watcher`. Preserve your existing `config.json`,
+   `state.json`, `hazards.json` and logs. On a new install only, copy `config.example.json` to
+   `config.json` and enter your Telegram token/chat ID locally.
+2. After upgrading the code, restart/install the bot once using
+   `powershell -NoProfile -ExecutionPolicy Bypass -File .\weather-dashboard\watcher\install-task.ps1`.
+   It replaces the existing task and restarts the bot; it does not replace your credential config.
+3. In Storm Mode, set the switches and thresholds, save, then click **Export for background watcher**.
+   The downloaded `gitweather-hazards.json` contains switches, thresholds and location, without credentials.
+4. Import the downloaded file:
+   ```powershell
+   node .\weather-dashboard\watcher\weather-watcher.js --import-hazards "$env:USERPROFILE\Downloads\gitweather-hazards.json"
+   ```
+   The watcher validates before replacing its local `hazards.json`. The updated bot reads that file at
+   every check, so later imports need no restart. An invalid import leaves the previous profile intact.
+5. Close the dashboard. Alerts continue through the PC bot while the PC is running. `/alerts` reports
+   the imported switches, thresholds and alert coordinates. Bot weather commands keep their existing
+   `config.json` location; the profile location controls automatic hazard alerts.
+
+Background rain uses forecast probability (default ≥20%), not radar distance/arrival tracking.
+Background alerts have a per-category/phase cooldown (default 180 minutes); a future hazard reaching
+its current hour can alert again. Missing forecast/AQI/official data produces a cooldown-gated coverage
+warning; other available categories continue. Without an import, legacy watcher settings are unchanged.
+To return to legacy alerts, rename `weather-dashboard/watcher/hazards.json` to `hazards.json.disabled`;
+restore it to re-enable the imported profile. Keep exported files private because they contain location.
+Browser reset: remove only `wk_storm_hazards` and `wk_storm_thresholds` to restore default settings.
 
 ## Troubleshooting: Telegram bot doesn't answer
 

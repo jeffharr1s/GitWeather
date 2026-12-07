@@ -1,6 +1,38 @@
 # PLAN.md
 
-## Active milestone: v2.1.0 configurable Storm Mode hazards
+## Active milestone: v2.2.0 editable hazards, air quality and background parity
+
+Requested next: implement all three deferred hazard improvements. Existing v2.1.0 wind work remains in PR #45.
+This milestone supersedes that unpublished candidate with v2.2.0; production merge is still pending.
+
+| Task | State |
+| --- | --- |
+| Shared validated thresholds and complete six-hour coverage assessment | done |
+| Browser numeric settings, US AQI and credential-free profile export | done |
+| Watcher import/reload, matching categories and location, legacy compatibility | done |
+| Source regression, live/fixture browsers and trial-package acceptance | done |
+| Exact-commit package acceptance | in_progress |
+| Update existing PR #45 and verify remote HEAD | todo |
+| Main merge, main-source package, tag and GitHub Release | blocked: merge approval required |
+
+Acceptance: thresholds are validated and persistent; independent fresh AQI; incomplete forecasts never
+claim a six-hour all-clear; imported profiles drive the same numeric rules in the closed-browser watcher;
+credentials and existing legacy configuration remain intact. Background rain is probability-based,
+while dashboard rain remains radar-based. No automatic browser-to-disk synchronization is claimed.
+Verified: 182/182 Node tests passed; shared/inline source equality, script/JSON/version syntax, PowerShell
+installer parse, CDN integrity and whitespace passed. Live AQI returned seven UTC US AQI readings;
+NWS accepted the watcher request with HTTP 200. Desktop/phone fixture exported real browser profiles
+and verified isolated installed-watcher behavior, preserved config, cooldowns and invalid-import rejection.
+Trial ZIP contents/version/shared code were inspected and its extracted browser/CLI acceptance passed.
+Live dashboard checks passed with zero page/console errors, unexpected request failures or overflow;
+intentional RainViewer ERR_ABORTED tile cancellations during mode switches are counted separately.
+Final review: normal/combined alerts, strict/inclusive thresholds, partial data, provider/storage/send
+failures, midnight/phase transitions, profile/location changes, secrets and legacy compatibility.
+No live account messages, personal profile imports or real task restarts were performed.
+Next action: commit reviewed source, package that exact commit, repeat extracted acceptance, update PR #45.
+
+
+## Previous candidate: v2.1.0 configurable Storm Mode hazards
 
 Outcome: rain or wind or both, plus optional UV, extreme feels-like temperatures and official warnings.
 Scope excludes background watcher changes, automatic start, new hazard data providers and security-header work.
@@ -11,8 +43,8 @@ Scope excludes background watcher changes, automatic start, new hazard data prov
 | Combined readout, duplicate suppression, stale/missing data, location race protection | done |
 | Regression/browser/API validation and minor version/release documentation | done |
 | Trial ZIP and extracted fixture/live acceptance | done |
-| Exact-commit candidate packaging and extracted-artifact acceptance | in_progress |
-| Feature PR and remote verification | todo |
+| Exact-commit candidate packaging and extracted-artifact acceptance | done: v2.1.0 source 03a811b |
+| Feature PR and remote verification | done: PR #45, 03a811b verified |
 | Production merge, main-source package, v2.1.0 tag and GitHub Release | blocked: merge requires user approval |
 
 Acceptance: all categories independently switch; rain stays functional; wind-only and concurrent hazards
