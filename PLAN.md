@@ -1,9 +1,10 @@
 # PLAN.md
 
-## Active milestone: v2.2.0 editable hazards, air quality and background parity
+## v2.2.0 editable hazards, air quality and background parity
 
 Requested next: implement all three deferred hazard improvements. Existing v2.1.0 wind work remains in PR #45.
-This milestone supersedes that unpublished candidate with v2.2.0; production merge is still pending.
+This milestone supersedes that unpublished candidate with v2.2.0. User authorized merge/release;
+PR #45 merged as 9750915 on 2026-12-07 and production v2.2.0 HTML matches source.
 
 | Task | State |
 | --- | --- |
@@ -11,9 +12,10 @@ This milestone supersedes that unpublished candidate with v2.2.0; production mer
 | Browser numeric settings, US AQI and credential-free profile export | done |
 | Watcher import/reload, matching categories and location, legacy compatibility | done |
 | Source regression, live/fixture browsers and trial-package acceptance | done |
-| Exact-commit package acceptance | in_progress |
-| Update existing PR #45 and verify remote HEAD | todo |
-| Main merge, main-source package, tag and GitHub Release | blocked: merge approval required |
+| Exact-commit package acceptance | done for merged feature source; repeated for final release source |
+| Update existing PR #45 and verify remote HEAD | done |
+| Main merge and production checksum verification | done: PR #45, Vercel success, source/live hashes match |
+| Tag and GitHub Release | final publication tracked by matching GitHub tag/release and delivery report |
 
 Acceptance: thresholds are validated and persistent; independent fresh AQI; incomplete forecasts never
 claim a six-hour all-clear; imported profiles drive the same numeric rules in the closed-browser watcher;
@@ -29,7 +31,9 @@ intentional RainViewer ERR_ABORTED tile cancellations during mode switches are c
 Final review: normal/combined alerts, strict/inclusive thresholds, partial data, provider/storage/send
 failures, midnight/phase transitions, profile/location changes, secrets and legacy compatibility.
 No live account messages, personal profile imports or real task restarts were performed.
-Next action: commit reviewed source, package that exact commit, repeat extracted acceptance, update PR #45.
+Next action: finalize release documents, repeat final-source packaging/acceptance, publish v2.2.0,
+and download/verify the published package. The matching GitHub Release records the actual final
+source SHA, package size and checksum; no extra source commit is needed to record its own identity.
 
 
 ## Previous candidate: v2.1.0 configurable Storm Mode hazards

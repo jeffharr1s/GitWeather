@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.0 — candidate, 2026-12-07
+## 2.2.0 — 2026-12-07
 
 - Add validated, persistent numeric thresholds beside Storm Mode switches.
 - Add independent modeled US AQI alerts (default ≥101), freshness and coverage disclosure.
