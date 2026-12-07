@@ -32,6 +32,7 @@ function runWatcher(forecast, state) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gw-watcher-'));
   try {
     fs.copyFileSync(WATCHER, path.join(dir, 'w.js'));
+    fs.copyFileSync(path.join(path.dirname(WATCHER), 'hazard-profile.js'), path.join(dir, 'hazard-profile.js'));
     fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify(CFG));
     if (state) fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state));
     fs.writeFileSync(path.join(dir, 'stub.js'), `globalThis.fetch = async (url, opts) => {

@@ -186,7 +186,20 @@ function fmtSun(w, now = new Date()) {
   return lines.join('\n');
 }
 
-function fmtAlerts(cfg, state, now = Date.now()) {
+function fmtAlerts(cfg, state, now = Date.now(), profile = null) {
+  if (profile) {
+    const t = profile.thresholds, enabled = profile.enabled;
+    const row = (key, label, rule) => `• ${label}: ${enabled[key] ? rule : 'off'}`;
+    return ['🔔 <b>Imported Storm Mode alerts</b> (checked every 10 min, next 6 hours)',
+      `Alert location: ${profile.location.lat}, ${profile.location.lon}`,
+      row('rain', 'Rain', `chance ≥ ${t.rainPct}% (forecast, not radar)`),
+      row('wind', 'Wind', `speed or gust > ${t.windMph} mph`),
+      row('uv', 'UV', `≥ ${t.uv}`), row('heat', 'Feels-like heat', `≥ ${t.heatF}°F`),
+      row('cold', 'Feels-like cold', `≤ ${t.coldF}°F`), row('aqi', 'US AQI', `≥ ${t.aqi}`),
+      row('official', 'Official NWS alerts', 'on'),
+      `Repeat cooldown: ${cfg.alertCooldownMinutes || 180} min per category/phase.`,
+      'Re-export and import dashboard settings after changes. Existing config.json credentials are unchanged.'].join('\n');
+  }
   const row = (key, label, rule) => {
     const last = state[key], left = last ? cfg.alertCooldownMinutes - Math.floor((now - last) / 60000) : 0;
     return `• ${label}: ${rule}${left > 0 ? ` — last sent ${new Date(last).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}, quiet for ${left} more min` : ''}`;
@@ -216,7 +229,7 @@ const COMMANDS = {
   air: { words: ['air', 'aqi'], button: '🏭 Air', need: ['air'], run: x => fmtAir(x.air) },
   tides: { words: ['tides', 'tide'], button: '🌊 Tides', need: ['tides'], run: (x, cfg) => fmtTides(x.tides, new Date(), cfg.tideStationName) },
   sun: { words: ['sun', 'moon', 'sunrise', 'sunset', 'sky'], button: '🌞 Sun & Moon', need: ['weather'], run: x => fmtSun(x.weather) },
-  alerts: { words: ['alerts', 'alert', 'settings'], button: '🔔 Alerts', need: ['state'], run: (x, cfg) => fmtAlerts(cfg, x.state) },
+  alerts: { words: ['alerts', 'alert', 'settings'], button: '🔔 Alerts', need: ['state', 'hazards'], run: (x, cfg) => fmtAlerts(cfg, x.state, Date.now(), x.hazards) },
   help: { words: ['help', 'start', 'menu', '?'], button: '❓ Help', need: [], run: () => HELP },
 };
 const KEYBOARD = { keyboard: [['🌤 Now', '📋 Today', '☔ Rain'], ['📅 Week', '🕶 UV', '🏭 Air'], ['🌊 Tides', '🌞 Sun & Moon', '🔔 Alerts']], resize_keyboard: true, is_persistent: true };
@@ -276,6 +289,7 @@ function makeLoader(cfg) {
         `&datum=MLLW&station=${cfg.tideStation}&time_zone=lst_ldt&units=english&interval=hilo&format=json`);
     }),
     state: async () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'state.json'), 'utf8')); } catch (e) { return {}; } },
+    hazards: async () => W.loadHazardProfile(),
   };
   return async need => {
     const out = {};

@@ -5,3 +5,9 @@
 # Local watcher secrets/state.
 weather-dashboard/watcher/config.json
 weather-dashboard/watcher/state.json
+
+# Imported personal hazard preferences and location.
+weather-dashboard/watcher/hazards.json
+weather-dashboard/watcher/hazards.json.tmp
+weather-dashboard/watcher/bot.log
+gitweather-hazards*.json

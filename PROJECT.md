@@ -9,7 +9,7 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
 ## Architecture
 
 - `weather-dashboard/weather-dashboard.html`: the whole app. One static HTML file with inline CSS and JS,
-  no build step. Libraries from CDN: Chart.js 4.4.1, Leaflet 1.9.4 (cdnjs), satellite.js 5.0.0 (jsDelivr, SRI-pinned).
+  no runtime build step (the shared hazard source is embedded with `node scripts/sync-hazards.cjs`). Libraries from CDN: Chart.js 4.4.1, Leaflet 1.9.4 (cdnjs), satellite.js 5.0.0 (jsDelivr, SRI-pinned).
   - Data: NOAA/NWS and Open-Meteo (keyless forecast sources), Visual Crossing, OpenWeatherMap, Tomorrow.io (optional keyed sources), NOAA tides, NOAA SWPC,
     RainViewer, CelesTrak, Launch Library 2, Open-Meteo Marine, NOAA SWPC solar-wind summaries (all keyless).
   - Default Rain timeline spans the current hour minus two hours through plus ten hours
@@ -24,7 +24,7 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     the map overlay and what distance is measured from (legend colors to dBZ, 20 dBZ and up counts as rain). Movement
     comes from comparing scans 10 and 20 minutes apart, or 700 hPa wind when that fails (labeled). Arrival beyond
     90 minutes gets no countdown; radar over 10 minutes old stops it. Announces and pushes per PLAN.md; turns off after
-    30 dry minutes once rain has passed. One small Open-Meteo call per 15 minutes.
+    30 dry minutes once rain has passed only when all non-rain hazard switches are off. One small Open-Meteo call per 15 minutes.
   - "Big forces" card (next to Tides): live Santa Ana gauge (LAX−Tonopah pressure gap + gusts at the passes,
     one multi-point Open-Meteo call), ocean currents + El Niño, solar wind; each tab has a "More" write-up.
   - NOAA/NWS contributes the official U.S. hourly forecast and precipitation probability without an API key.
@@ -140,3 +140,74 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 | 1.2.0 | New "Rain 48h" radar layer: model-forecast rain up to 48 hours ahead with slider and play |
 | 1.1.0 | Rain modal and card use one 24-hour window (no more 64% beside "dry"); chart axes show weekday + hour; version shown in header |
 | 1.0.0 | Baseline: wind particles and arrows tied to play/pause, expandable/full-screen radar, Big forces card, calendar rain ETAs, two-way Telegram bot |
+
+## v2.1.0 hazard monitoring and packaging
+
+Authoritative version: `APP_VERSION` in the dashboard HTML; no runtime or packaging version duplicates.
+This is a minor increment from 2.0.1 for backward-compatible configurable hazard monitoring.
+Storm Mode requests surface wind/gusts, UV and apparent temperature in its existing 15-minute model call
+(seven forecast hours); it checks NWS alerts independently every five minutes. Hazard evaluation runs
+once per minute and remains independent of radar failures. Data older than 30 minutes is not assessed.
+No server or dependencies are added to runtime. Existing watcher/bot thresholds are unchanged.
+Preferences use the separate browser key `wk_storm_hazards`; no existing storage schema changes.
+
+Additional validation (repository root):
+
+- `node tests/check-project.cjs`: inline JS syntax, JSON and release version consistency.
+- `node tests/storm-hazards.browser.cjs`: deterministic Chromium integration at 1480px and 375px.
+  Install Playwright outside the repository (`npm install --prefix "$env:TEMP/gitweather-validation" playwright`)
+  and set `$env:PLAYWRIGHT_MODULE="$env:TEMP/gitweather-validation/node_modules/playwright"`.
+  Install Chromium with `node "$env:PLAYWRIGHT_MODULE/cli.js" install chromium` if absent.
+  The fixture suppresses automatic weather startup, uses real page functions and controls, captures all
+  transports, and substitutes weather/map boundaries; it sends no account messages.
+- `python scripts/package.py HEAD <output-directory>`: allowlisted ZIP from the exact Git commit,
+  excluding local state and unrelated work; prints version, source SHA, size and SHA-256.
+- Extract that ZIP and run `node tests/storm-hazards.browser.cjs <extracted-directory>` using tests from
+  the source checkout. Serve the exact extracted page with `python -m http.server 8642 --directory
+  <extracted-directory>/weather-dashboard`; open `/weather-dashboard.html` to verify installation.
+
+Formatting: use existing compact HTML/JS style and `git diff --check`; no whole-file formatter is
+configured (see BACKLOG.md). Static analysis is syntax compilation, regression coverage and diff review;
+no linter is configured. Type checking is not applicable to this untyped JavaScript/static HTML project.
+The package is the build output; no transpilation or dependency bundling is needed.
+The protected main/PR merge policy remains in force; production and main-commit release remain pending
+until merge authorization, even when a feature branch and verified candidate package are ready.
+
+## v2.2.0 shared hazard settings and background alerts
+
+The current candidate is v2.2.0 (minor feature increase from task starting version 2.1.0), superseding
+unreleased v2.1.0. APP_VERSION remains authoritative; no runtime/package version duplicate exists.
+`weather-dashboard/watcher/hazard-profile.js` is authoritative for profile validation and numeric rules.
+`scripts/sync-hazards.cjs` embeds it between HAZARD-PROFILE markers inside the dashboard; `--check`
+compares them exactly. Run the sync command after editing the shared source, then source checks.
+This keeps the deployed dashboard a single static HTML file; no new public file or CDN dependency.
+
+- Thresholds: wind strictly greater than configured mph; UV/heat/AQI at least the limit; cold at most
+  the limit. Numeric range/step validation and cold < heat apply in both browser and watcher.
+- Seven UTC hourly slots (current hour plus six) must have readings for full coverage. Both wind and
+  gust values are required to claim complete wind coverage. Available hazards still alert across gaps.
+- AQI uses the independent Open-Meteo air-quality/CAMS `us_aqi` hourly endpoint, refreshed every 15
+  minutes in Storm Mode. Weather and AQI fetch age must be under 30 minutes; missing data is explicit.
+- New local browser key `wk_storm_thresholds`; existing `wk_storm_hazards` booleans are preserved with
+  AQI enabled by default. No migration of existing credentials or watcher configuration.
+- Profile schema version 1 is separate from app version: allowlisted enabled categories, thresholds,
+  and coordinates only. Browser exports `gitweather-hazards.json`; watcher CLI `--import-hazards <file>`
+  validates then atomically replaces local gitignored `hazards.json`. Credentials/state are untouched.
+- Updated bot reloads profiles on each ten-minute alert tick. A one-time restart is required to load
+  upgraded runtime code. No browser-to-filesystem auto-sync is claimed. No import means legacy alerts.
+- Profile alert data calls run independently with ten-second timeouts. Failed/missing sources produce
+  coverage warnings while available hazards continue. Per-category/phase cooldowns are preserved after
+  each successful delivery, including when a later send fails. Profile changes reset only profile cooldowns.
+- `/alerts` describes imported settings; interactive weather commands retain their existing config location.
+
+Validation adds `node tests/hazard-install.cjs [extracted-directory]` for isolated CLI import, matching
+captured alerts, preserved credentials, persisted cooldowns, re-import and invalid profile rejection.
+`node tests/storm-hazards.browser.cjs [extracted-directory]` now downloads the real browser export and
+executes that installed-watcher acceptance at desktop/phone sizes. Fixtures send no account messages.
+`node tests/dashboard-live.browser.cjs [extracted-directory]` starts the full dashboard/Storm Mode with
+live weather and AQI, checks switches/default numeric input and Escape. Expected ERR_ABORTED RainViewer
+tile cancellations when overlays are removed are counted separately from unexpected network failures.
+`node tests/check-project.cjs` also checks generated/shared source consistency.
+The ZIP now contains the watcher runtime module, bot, installer and sanitized config template as well
+as the dashboard/launcher/docs; personal config, profiles, state and logs are excluded.
+Release still requires the main PR merge workflow; local account installation is not part of fixture tests.
