@@ -119,6 +119,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
+| 2.2.0 | Configurable storm hazards, US AQI, exported profiles and background parity. PR #45 merged as `9750915`; production HTML checksum verified 2026-12-07. Final release source/artifact metadata: GitHub v2.2.0 tag and release |
 | 2.0.1 | Storm Mode button also at the top beside Refresh all; fixes an "AudioContext is closed" console error. Merged `19337e8`, production verified and tagged 2026-12-03 |
 | 2.0.0 | Major version for Storm Mode (user decision 2026-12-03); popups open on 6 hours with a 12-hour view. Merged `8b7aac0`, production verified and tagged 2026-12-03 |
 | 1.13.0 | Storm Mode: live NOAA radar, distance and arrival countdown, voice and alerts. Merged `4163863`, production verified and tagged 2026-12-03 |
@@ -170,13 +171,12 @@ Formatting: use existing compact HTML/JS style and `git diff --check`; no whole-
 configured (see BACKLOG.md). Static analysis is syntax compilation, regression coverage and diff review;
 no linter is configured. Type checking is not applicable to this untyped JavaScript/static HTML project.
 The package is the build output; no transpilation or dependency bundling is needed.
-The protected main/PR merge policy remains in force; production and main-commit release remain pending
-until merge authorization, even when a feature branch and verified candidate package are ready.
+The main/PR merge policy remains in force. User authorized the v2.2.0 merge and release on 2026-12-07;
+v2.1.0 was an unpublished candidate superseded by v2.2.0.
 
 ## v2.2.0 shared hazard settings and background alerts
 
-The current candidate is v2.2.0 (minor feature increase from task starting version 2.1.0), superseding
-unreleased v2.1.0. APP_VERSION remains authoritative; no runtime/package version duplicate exists.
+v2.2.0 is a minor feature increase from task starting version 2.1.0, superseding unreleased v2.1.0. APP_VERSION remains authoritative; no runtime/package version duplicate exists.
 `weather-dashboard/watcher/hazard-profile.js` is authoritative for profile validation and numeric rules.
 `scripts/sync-hazards.cjs` embeds it between HAZARD-PROFILE markers inside the dashboard; `--check`
 compares them exactly. Run the sync command after editing the shared source, then source checks.
@@ -210,4 +210,8 @@ tile cancellations when overlays are removed are counted separately from unexpec
 `node tests/check-project.cjs` also checks generated/shared source consistency.
 The ZIP now contains the watcher runtime module, bot, installer and sanitized config template as well
 as the dashboard/launcher/docs; personal config, profiles, state and logs are excluded.
-Release still requires the main PR merge workflow; local account installation is not part of fixture tests.
+Release uses the main PR merge workflow; local account installation is not part of fixture tests.
+PR #45 merged on user authorization as 9750915837128414bdd1db40aeec44d0160b25f4. Vercel production
+reported success; live HTML v2.2.0 SHA-256 b3fe99ef3e43389dcc720dc518a3c5c80ed625f23997b813c6fd7a920225c7a3
+matched merged source on 2026-12-07. Final exact-source package and checksum metadata are on the
+matching GitHub Release; release-document finalization does not change application code.

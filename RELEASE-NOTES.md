@@ -1,7 +1,8 @@
 # GitWeather v2.2.0 release notes
 
-Candidate status: source prepared for PR review; production merge/tag/release pending the main merge workflow.
-This minor version supersedes the unpublished v2.1.0 wind-monitoring candidate.
+This minor release supersedes the unpublished v2.1.0 wind-monitoring candidate.
+PR #45 merged with user authorization on 2026-12-07; production serves v2.2.0 and its HTML checksum
+matches the merged source. The matching GitHub tag/release records the final source and ZIP checksum.
 
 ## What changed
 
@@ -115,5 +116,6 @@ Forecasts are modeled, not personal sensors or comprehensive safety guarantees. 
 model data. Browser suspension can delay checks; background checks need a running PC, upgraded bot,
 valid Telegram configuration and network. Real account delivery and audible voice remain outside fixture
 coverage. This task does not apply a profile to the user's live browser/account or restart their real bot.
-Production merge requires approval under PROJECT.md. No v2.2.0 tag or GitHub Release is claimed until
-merge, main-commit packaging, deployment validation, release upload and downloaded-checksum verification.
+Production source and the downloadable release are traceable through the v2.2.0 tag and GitHub Release.
+The release page records the exact source commit, artifact size and SHA-256; verify a download against
+the attached checksum before installing. Release publication includes a downloaded-artifact comparison.
