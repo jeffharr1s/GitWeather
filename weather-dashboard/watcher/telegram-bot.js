@@ -105,9 +105,10 @@ function fmtToday(w) {
 }
 
 function fmtRain(w, cfg) {
+  const level = cfg.rainThresholdPct ?? W.effectiveHazardProfile(cfg).thresholds.rainPct;
   const idx = hoursFrom(w, 12), h = w.hourly;
   const wet = idx.filter(i => (h.precipitation_probability[i] ?? 0) > 0);
-  const eta = idx.find(i => (h.precipitation_probability[i] ?? 0) >= cfg.rainThresholdPct);
+  const eta = idx.find(i => (h.precipitation_probability[i] ?? 0) >= level);
   const storm = idx.some(i => isStorm(h.weather_code[i]));
   const total = idx.reduce((s, i) => s + (h.precipitation[i] ?? 0), 0);
   const lines = ['☔ <b>Rain — next 12 hours</b>'];
@@ -116,12 +117,12 @@ function fmtRain(w, cfg) {
     const peak = Math.max(...wet.map(i => h.precipitation_probability[i]));
     lines.push(eta !== undefined
       ? `Likely from about <b>${fmtHourShort(h.time[eta])}${h.time[eta].slice(0, 10) !== w.daily.time[0] ? ` ${at(h.time[eta]).toLocaleDateString('en-US', { weekday: 'short' })}` : ''}</b> (${h.precipitation_probability[eta]}%). Peak chance ${peak}%.`
-      : `Low chance only: peak ${peak}%, below your ${cfg.rainThresholdPct}% alert level.`);
+      : `Low chance only: peak ${peak}%, below your ${level}% alert level.`);
     if (total >= 0.01) lines.push(`Expected total: about ${total.toFixed(2)} in.`);
     if (storm) lines.push('⛈ Thunderstorms possible.');
     lines.push('', ...wet.map(i => `${fmtHourShort(h.time[i]).padEnd(5)} ${String(h.precipitation_probability[i]).padStart(3)}%${h.precipitation[i] >= 0.01 ? `  ${h.precipitation[i].toFixed(2)} in` : ''}  ${wmo(h.weather_code[i])[0]}`));
   }
-  const d = w.daily, wetDays = d.time.map((t, i) => i).slice(1).filter(i => (d.precipitation_probability_max[i] ?? 0) >= cfg.rainThresholdPct);
+  const d = w.daily, wetDays = d.time.map((t, i) => i).slice(1).filter(i => (d.precipitation_probability_max[i] ?? 0) >= level);
   lines.push('', wetDays.length
     ? `📅 Rain days ahead: ${wetDays.map(i => `${fmtDay(d.time[i] + 'T12:00')} ${d.precipitation_probability_max[i]}%`).join(', ')}`
     : '📅 No rain days in the 7-day outlook.');
@@ -186,30 +187,18 @@ function fmtSun(w, now = new Date()) {
   return lines.join('\n');
 }
 
-function fmtAlerts(cfg, state, now = Date.now(), profile = null) {
-  if (profile) {
-    const t = profile.thresholds, enabled = profile.enabled;
-    const row = (key, label, rule) => `• ${label}: ${enabled[key] ? rule : 'off'}`;
-    return ['🔔 <b>Imported Storm Mode alerts</b> (checked every 10 min, next 6 hours)',
-      `Alert location: ${profile.location.lat}, ${profile.location.lon}`,
-      row('rain', 'Rain', `chance ≥ ${t.rainPct}% (forecast, not radar)`),
-      row('wind', 'Wind', `speed or gust > ${t.windMph} mph`),
-      row('uv', 'UV', `≥ ${t.uv}`), row('heat', 'Feels-like heat', `≥ ${t.heatF}°F`),
-      row('cold', 'Feels-like cold', `≤ ${t.coldF}°F`), row('aqi', 'US AQI', `≥ ${t.aqi}`),
-      row('official', 'Official NWS alerts', 'on'),
-      `Repeat cooldown: ${cfg.alertCooldownMinutes || 180} min per category/phase.`,
-      'Re-export and import dashboard settings after changes. Existing config.json credentials are unchanged.'].join('\n');
-  }
-  const row = (key, label, rule) => {
-    const last = state[key], left = last ? cfg.alertCooldownMinutes - Math.floor((now - last) / 60000) : 0;
-    return `• ${label}: ${rule}${left > 0 ? ` — last sent ${new Date(last).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}, quiet for ${left} more min` : ''}`;
-  };
-  return ['🔔 <b>Automatic alerts</b> (checked every 10 min, next 6 hours)',
-    row('rain', 'Rain', `chance ≥ ${cfg.rainThresholdPct}%`),
-    row('wind', 'Wind', `speed or gust ≥ ${cfg.windThresholdMph} mph`),
-    row('santaAna', 'Santa Ana', 'NE wind + gusts ≥ 25 mph + humidity < 25%'),
-    row('heat', 'Heat', `≥ ${cfg.heatThresholdF}°F`),
-    `Each alert repeats at most every ${cfg.alertCooldownMinutes} min. Change the levels in watcher/config.json.`].join('\n');
+function fmtAlerts(cfg, state, now = Date.now(), profile, imported = true) {
+  const t = profile.thresholds, enabled = profile.enabled;
+  const row = (key, label, rule) => `• ${label}: ${enabled[key] ? rule : 'off'}`;
+  return [imported ? '🔔 <b>Imported Storm Mode alerts</b> (checked every 10 min, next 6 hours)' : '🔔 <b>Automatic alerts (default settings)</b> (checked every 10 min, next 6 hours)',
+    `Alert location: ${profile.location.lat}, ${profile.location.lon}`,
+    row('rain', 'Rain', `chance ≥ ${t.rainPct}% in the next 6 hours, plus live radar within 60 miles`),
+    row('wind', 'Wind', `speed or gust > ${t.windMph} mph`),
+    row('uv', 'UV', `≥ ${t.uv}`), row('heat', 'Feels-like heat', `≥ ${t.heatF}°F`),
+    row('cold', 'Feels-like cold', `≤ ${t.coldF}°F`), row('aqi', 'US AQI', `≥ ${t.aqi}`),
+    row('official', 'Official NWS alerts', 'on'),
+    `Repeat cooldown: ${cfg.alertCooldownMinutes || 180} min per category/phase.`,
+    imported ? 'Re-export and import dashboard settings after changes. Existing config.json credentials are unchanged.' : 'Export your dashboard settings and import them on the PC to change these levels.'].join('\n');
 }
 
 const HELP = ['🌦 <b>GitWeather bot</b> — tap a button or send:',
@@ -229,7 +218,7 @@ const COMMANDS = {
   air: { words: ['air', 'aqi'], button: '🏭 Air', need: ['air'], run: x => fmtAir(x.air) },
   tides: { words: ['tides', 'tide'], button: '🌊 Tides', need: ['tides'], run: (x, cfg) => fmtTides(x.tides, new Date(), cfg.tideStationName) },
   sun: { words: ['sun', 'moon', 'sunrise', 'sunset', 'sky'], button: '🌞 Sun & Moon', need: ['weather'], run: x => fmtSun(x.weather) },
-  alerts: { words: ['alerts', 'alert', 'settings'], button: '🔔 Alerts', need: ['state', 'hazards'], run: (x, cfg) => fmtAlerts(cfg, x.state, Date.now(), x.hazards) },
+  alerts: { words: ['alerts', 'alert', 'settings'], button: '🔔 Alerts', need: ['state', 'hazards'], run: (x, cfg) => fmtAlerts(cfg, x.state, Date.now(), x.hazards, !!W.loadHazardProfile()) },
   help: { words: ['help', 'start', 'menu', '?'], button: '❓ Help', need: [], run: () => HELP },
 };
 const KEYBOARD = { keyboard: [['🌤 Now', '📋 Today', '☔ Rain'], ['📅 Week', '🕶 UV', '🏭 Air'], ['🌊 Tides', '🌞 Sun & Moon', '🔔 Alerts']], resize_keyboard: true, is_persistent: true };
@@ -289,7 +278,7 @@ function makeLoader(cfg) {
         `&datum=MLLW&station=${cfg.tideStation}&time_zone=lst_ldt&units=english&interval=hilo&format=json`);
     }),
     state: async () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'state.json'), 'utf8')); } catch (e) { return {}; } },
-    hazards: async () => W.loadHazardProfile(),
+    hazards: async () => W.effectiveHazardProfile(cfg),
   };
   return async need => {
     const out = {};

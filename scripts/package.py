@@ -15,7 +15,8 @@ files = ['weather-dashboard/weather-dashboard.html', 'weather-dashboard/run-loca
          'README.md', 'PROJECT.md', 'CHANGELOG.md', 'RELEASE-NOTES.md',
          'weather-dashboard/watcher/weather-watcher.js', 'weather-dashboard/watcher/hazard-profile.js',
          'weather-dashboard/watcher/telegram-bot.js', 'weather-dashboard/watcher/config.example.json',
-         'weather-dashboard/watcher/install-task.ps1']
+         'weather-dashboard/watcher/install-task.ps1', 'weather-dashboard/watcher/background-radar.js',
+         'weather-dashboard/watcher/storm-radar-math.js']
 if ref == 'WORKTREE':
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as trial:

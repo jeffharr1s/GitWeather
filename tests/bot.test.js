@@ -111,5 +111,6 @@ test('alerts reports imported thresholds, disabled categories and profile locati
  const p=H.validateHazardProfile({schemaVersion:1,location:{lat:34,lon:-118},enabled:{...H.HAZARD_DEFAULT_ENABLED,wind:false},thresholds:{...H.HAZARD_DEFAULT_THRESHOLDS,aqi:151,uv:4}});
  const out=B.fmtAlerts(CFG,{},Date.now(),p);
  assert.match(out,/Imported Storm Mode alerts/);assert.match(out,/Alert location: 34, -118/);assert.match(out,/Wind: off/);assert.match(out,/US AQI: ≥ 151/);assert.match(out,/UV: ≥ 4/);
- assert.match(B.fmtAlerts(CFG,{}),/speed or gust ≥ 25 mph/);
+ const d=B.fmtAlerts(CFG,{},Date.now(),H.validateHazardProfile({schemaVersion:1,location:{lat:34,lon:-118},enabled:H.HAZARD_DEFAULT_ENABLED,thresholds:H.HAZARD_DEFAULT_THRESHOLDS}),false);
+ assert.match(d,/default settings/);assert.match(d,/Rain: chance ≥ 10%/);assert.match(d,/Wind: speed or gust > 10 mph/);
 });

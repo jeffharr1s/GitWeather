@@ -1,5 +1,5 @@
 // Shared source for Node and the dashboard's generated inline hazard block.
-const HAZARD_DEFAULT_THRESHOLDS = Object.freeze({windMph:10,uv:6,heatF:95,coldF:32,aqi:101,rainPct:20});
+const HAZARD_DEFAULT_THRESHOLDS = Object.freeze({windMph:10,uv:6,heatF:95,coldF:32,aqi:101,rainPct:10});
 const HAZARD_DEFAULT_ENABLED = Object.freeze({rain:true,wind:true,uv:true,heat:true,cold:true,aqi:true,official:true});
 const HAZARD_LIMITS = Object.freeze({windMph:[0,200,0.1],uv:[0,30,0.1],heatF:[-100,160,1],coldF:[-100,160,1],aqi:[1,500,1],rainPct:[1,100,1]});
 const HAZARD_RULES = Object.freeze({wind:{field:'wind_speed_10m',threshold:'windMph'},uv:{field:'uv_index',threshold:'uv'},heat:{field:'apparent_temperature',threshold:'heatF'},cold:{field:'apparent_temperature',threshold:'coldF'},aqi:{field:'us_aqi',threshold:'aqi'},rain:{field:'precipitation_probability',threshold:'rainPct'}});

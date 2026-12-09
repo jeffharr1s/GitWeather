@@ -1,4 +1,31 @@
-# GitWeather v2.2.0 release notes
+# GitWeather v2.3.0 release notes
+
+## What changed
+
+The PC watcher is now protected out of the box. With no imported settings it monitors rain (chance ≥10% in the next
+six hours), wind and gusts (>10 mph), UV (≥6), feels-like heat (≥95°F) and cold (≤32°F), US AQI (≥101) and official NWS
+warnings, at the location in config.json. Importing a dashboard profile still overrides all of it. The old
+rainThresholdPct/windThresholdMph/heatThresholdF keys in config.json no longer do anything and can be deleted.
+The default rain threshold is now 10% (was 20%) in both the dashboard and the watcher.
+
+The watcher also reads live NOAA radar on every ten-minute check and sends distance and an estimated arrival to Telegram
+when rain is approaching or overhead. Stale radar (over 10 minutes old), one scan only, or a failed read never produces
+a distance or countdown; forecast alerts continue regardless.
+
+The dashboard shows whether your saved settings still match the last export, and offers "Preview alerts (no sends)"
+using current cached data or invented sample hazards. Preview never contacts Telegram/Pushover or changes cooldowns.
+"Matches the last export" means the file was requested here; whether it was imported on the PC is not verified.
+
+## Upgrade
+
+Restart the watcher so it loads the new code: run watcher/install-task.ps1 once in PowerShell. (A bot started before
+v2.2.0 keeps running old code until restarted.) No credential or storage migration.
+
+Authoritative version: dashboard APP_VERSION 2.3.0.
+
+---
+
+# Previous release: GitWeather v2.2.0 release notes
 
 This minor release supersedes the unpublished v2.1.0 wind-monitoring candidate.
 PR #45 merged with user authorization on 2026-12-07; production serves v2.2.0 and its HTML checksum

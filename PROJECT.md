@@ -57,8 +57,9 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
   - `telegram-bot.js`: always-on Telegram bot. Answers `/now /today /rain /week /uv /air /tides /sun /alerts /help`
     (plus tap buttons) via long-polling, only for the configured chat. Runs the alert check every 10 min.
     Data: Open-Meteo forecast + air quality, NOAA tides (keyless).
-  - `weather-watcher.js`: the alert check (rain/wind/Santa Ana/heat over the next 6 hours, cooldown per
-    category in `state.json`). Used by the bot; can still be run once by hand.
+  - `weather-watcher.js`: the alert check (rain, wind, UV, heat, cold, AQI, NWS warnings over the next 6 hours,
+    plus NOAA radar via `background-radar.js`/`storm-radar-math.js`; cooldown per category in `state.json`). Uses an
+    imported `hazards.json`, else the shared defaults at the config.json location. Used by the bot; can still be run once by hand.
   - `install-task.ps1`: registers Task Scheduler task `GitWeatherWatcher`. It starts the bot hidden at logon
     and re-launches it within 5 min if it stops, never 2 copies. The script prints the restart and remove commands.
   - `config.json`, `state.json` and `bot.log` are local only (gitignored); `config.example.json` is the template.
@@ -119,6 +120,7 @@ behavior change, **patch** (Z) for a small fix. Each release is a PR merged to `
 
 | Version | Changes |
 | --- | --- |
+| 2.3.0 | Watcher monitors all hazards by default (rain ≥10%, wind >10 mph, UV, heat, cold, AQI, NWS) without an import; background NOAA radar distance/arrival in Telegram; export-sync reminder and no-send alert preview. Release records: GitHub v2.3.0 tag and release |
 | 2.2.0 | Configurable storm hazards, US AQI, exported profiles and background parity. PR #45 merged as `9750915`; production HTML checksum verified 2026-12-07. Final release source/artifact metadata: GitHub v2.2.0 tag and release |
 | 2.0.1 | Storm Mode button also at the top beside Refresh all; fixes an "AudioContext is closed" console error. Merged `19337e8`, production verified and tagged 2026-12-03 |
 | 2.0.0 | Major version for Storm Mode (user decision 2026-12-03); popups open on 6 hours with a 12-hour view. Merged `8b7aac0`, production verified and tagged 2026-12-03 |
