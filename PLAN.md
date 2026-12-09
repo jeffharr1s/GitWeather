@@ -14,7 +14,7 @@ state and the unrelated .playwright-mcp directory.
 - done: version 2.3.0, CHANGELOG, RELEASE-NOTES, README, PROJECT.
 - in_progress: reviewed PR; exact-artifact trial package (scripts/package.py); merge only with user authorization.
 - todo: after merge, re-run install-task.ps1 so the bot (running since 2026-11-25 on pre-v2.2.0 code) loads the new code.
-- todo (public readiness, after the release): remove HANDOFF.md/ACTION-ITEMS.md from the public tree, add LICENSE, review
+- todo (public readiness, after the release): (done in the clean-history repo: HANDOFF.md/ACTION-ITEMS.md removed, LICENSE added) review
   innerHTML uses for unescaped external data, publish clean-history repo, reconnect Vercel, add main ruleset. See audit
   in chat 2026-12-09; email/history approach awaiting user confirmation.
 

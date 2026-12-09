@@ -157,3 +157,10 @@ re-tests in a browser and redeploys.
 Rarely. Files at an exact version on cdnjs/jsDelivr shouldn't change. It happens if the file is
 re-published or corrupted at the source, or if someone **edits the version number in the URL** without
 updating the fingerprint. When upgrading a library, always change the URL and the fingerprint together.
+
+## About this repository
+
+A personal project shared as-is under the [MIT License](LICENSE). It is not accepting changes by default: pull requests and
+issues are welcome to read, but only the owner merges. The live site counts anonymous page views (Vercel Web Analytics).
+Never put API keys, Telegram tokens or chat IDs in this repository; they belong in your browser settings or the local,
+git-ignored `watcher/config.json`.
