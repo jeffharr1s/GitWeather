@@ -28,7 +28,7 @@ Details on how it's built, the check commands and deployment are in [PROJECT.md]
   monitoring; rain-only monitoring keeps its 30-minute dry exit. For alerts with the page closed,
   export these settings into the PC watcher as described below. Re-export/import after changes.
 - Telegram bot (@GitweatherBot): tap the buttons or send `/help`. It also messages you automatically about
-  rain, wind, Santa Ana and heat. It runs on the PC, so the PC must be on. If it stops answering, see below.
+  rain (forecast and radar), wind, UV, heat, cold, air quality and NWS warnings. It runs on the PC, so the PC must be on. If it stops answering, see below.
 
 ## Use the same hazard settings with the dashboard closed
 
@@ -54,7 +54,7 @@ and its existing Telegram configuration. Browser and PC settings are separate un
    the imported switches, thresholds and alert coordinates. Bot weather commands keep their existing
    `config.json` location; the profile location controls automatic hazard alerts.
 
-Background rain uses forecast probability (default ≥20%), not radar distance/arrival tracking.
+Background rain uses forecast probability (default ≥10%) plus live radar distance/arrival from the PC. Without an imported profile the watcher uses these defaults and the location in config.json.
 Background alerts have a per-category/phase cooldown (default 180 minutes); a future hazard reaching
 its current hour can alert again. Missing forecast/AQI/official data produces a cooldown-gated coverage
 warning; other available categories continue. Without an import, legacy watcher settings are unchanged.

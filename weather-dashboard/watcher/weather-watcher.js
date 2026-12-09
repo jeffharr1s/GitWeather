@@ -6,6 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('node:crypto');
 const H = require('./hazard-profile');
+const R = require('./background-radar');
+const RM = require('./storm-radar-math');
 
 const CONFIG_PATH = path.join(__dirname, 'config.json');
 const STATE_PATH = path.join(__dirname, 'state.json');
@@ -24,6 +26,13 @@ function importHazardProfile(source, destination = HAZARDS_PATH) {
 function loadHazardProfile() {
   return fs.existsSync(HAZARDS_PATH) ? H.validateHazardProfile(JSON.parse(fs.readFileSync(HAZARDS_PATH, 'utf8'))) : null;
 }
+
+// Without an imported profile the watcher still monitors every hazard, using the shared defaults and the
+// location in config.json, so a fresh install is protected before any settings export/import.
+function defaultHazardProfile(cfg) {
+  return H.validateHazardProfile({ schemaVersion: 1, location: { lat: cfg.lat, lon: cfg.lon }, enabled: H.HAZARD_DEFAULT_ENABLED, thresholds: H.HAZARD_DEFAULT_THRESHOLDS });
+}
+function effectiveHazardProfile(cfg) { return loadHazardProfile() || defaultHazardProfile(cfg); }
 
 async function hazardJson(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { Accept: 'application/json' } });
@@ -53,20 +62,23 @@ async function runHazardAlerts(cfg, rawProfile, dependencies = {}) {
       return null;
     }
   };
-  const [weather, air, official] = await Promise.all([
+  const radarRead = dependencies.radar || R.readRadar;
+  const [weather, air, official, radar] = await Promise.all([
     request(weatherEnabled, `https://api.open-meteo.com/v1/forecast?${point}&hourly=precipitation_probability,wind_speed_10m,wind_gusts_10m,uv_index,apparent_temperature&forecast_hours=7&temperature_unit=fahrenheit&wind_speed_unit=mph&timeformat=unixtime`, 'weather'),
     request(profile.enabled.aqi, `https://air-quality-api.open-meteo.com/v1/air-quality?${point}&hourly=us_aqi&forecast_hours=7&timeformat=unixtime`, 'air'),
     request(profile.enabled.official, `https://api.weather.gov/alerts/active?point=${lat},${lon}`, 'official'),
+    profile.enabled.rain ? Promise.resolve().then(()=>radarRead(lat,lon,now)).catch(()=>null) : null,
   ]);
   const weatherResult = H.evaluateHazards(weather?.hourly, { ...profile, enabled: { ...profile.enabled, aqi: false } }, now, true);
   const airResult = H.evaluateHazards(air?.hourly, { ...profile, enabled: { aqi: profile.enabled.aqi } }, now);
   const candidates = [...weatherResult.items, ...airResult.items, ...(official ? H.officialHazards(official, now) : [])];
   const missing = [...weatherResult.missing, ...airResult.missing];
   if (profile.enabled.official && !official) missing.push('official alerts');
+  if (profile.enabled.rain && !radar) missing.push('radar rain');
   if (missing.length) candidates.push({ key: 'coverage', at: now, text: `Hazard data unavailable or incomplete for: ${missing.join(', ')}. Monitoring continues; this is not an all-clear.` });
   const state = read();
   const profileId = crypto.createHash('sha256').update(JSON.stringify(profile)).digest('hex').slice(0, 16);
-  if (state.hazardProfileId !== profileId) { state.hazardProfileId = profileId; state.hazardAlerts = {}; }
+  if (state.hazardProfileId !== profileId) { state.hazardProfileId = profileId; state.hazardAlerts = {}; delete state.radarTalk; delete state.radarLast; delete state.radarState; }
   state.hazardAlerts ||= {};
   const cooldown = Number.isFinite(cfg.alertCooldownMinutes) && cfg.alertCooldownMinutes >= 1 ? cfg.alertCooldownMinutes : 180;
   const sent = [];
@@ -78,6 +90,18 @@ async function runHazardAlerts(cfg, rawProfile, dependencies = {}) {
     state.hazardAlerts[key] = now;
     save(state); // A later transport failure must not erase earlier successful delivery cooldowns.
     sent.push(item);
+  }
+  if(profile.enabled.rain&&radar){
+    const talk=state.radarTalk||RM.stormNewTalk();
+    // JSON encodes Infinity as null; restore the math state's distance sentinels after persistence.
+    for(const key of ['level','pushed','near'])if(talk[key]===null)talk[key]=Infinity;
+    const result=RM.stormTalk(talk,radar.assessment,now);
+    const active=['here','approaching'].includes(radar.assessment.state);
+    if(active&&(result.push||state.radarState!==radar.assessment.state||now-(state.radarLast||0)>=15*60000)){
+      const text='Radar rain: '+(result.say||RM.stormSummary(radar.assessment))+' Radar scan '+new Date(radar.latest).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+'. Checks every 10 minutes; arrival is an estimate.';
+      await send('GitWeather: '+text);state.radarLast=now;sent.push({key:'radar',text});
+    }
+    state.radarState=radar.assessment.state;state.radarTalk=talk;save(state);
   }
   // Remove expired identities so warning updates do not grow state without bound.
   for (const [key, at] of Object.entries(state.hazardAlerts)) if (now - at >= cooldown * 60000) delete state.hazardAlerts[key];
@@ -111,17 +135,6 @@ function detectSantaAna(windMph, windDirDeg, humidityPct, gustMph) {
   return 'none';
 }
 
-async function fetchForecast(lat, lon) {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    `&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation` +
-    `&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m` +
-    // 2 days so a late-evening run still sees the hours after midnight.
-    `&forecast_days=2&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`Open-Meteo HTTP ${r.status}`);
-  return r.json();
-}
-
 async function sendTelegram(token, chatId, text) {
   const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
@@ -134,89 +147,17 @@ async function sendTelegram(token, chatId, text) {
   }
 }
 
-// Cooldown-gated so the same ongoing condition doesn't re-alert every 10 minutes — only once per
-// alertCooldownMinutes per category, and only while that category's condition is actually true.
-function shouldFire(state, key, cooldownMin) {
-  const last = state[key];
-  if (!last) return true;
-  return Date.now() - last >= cooldownMin * 60000;
-}
-
-const fmtHour = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-
 // Local "YYYY-MM-DDTHH" for the current hour, matching Open-Meteo's timezone=auto timestamps.
 function localHourIso(d = new Date()) {
   const p = x => String(x).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}`;
 }
 
-// Open-Meteo's hourly series always starts at local midnight, so find the current hour first —
-// `nowIso` is current.time from the same response (e.g. "2026-10-10T17:45").
-function nextHours(hourly, n, nowIso = localHourIso()) {
-  const start = hourly.time.findIndex(t => t.slice(0, 13) >= nowIso.slice(0, 13));
-  if (start < 0) return [];
-  const at = (arr, i) => arr?.[i] ?? 0;
-  return Array.from({ length: n }, (_, k) => start + k).map(i => ({
-    time: hourly.time[i],
-    precip: at(hourly.precipitation_probability, i),
-    wind: at(hourly.wind_speed_10m, i),
-    gust: at(hourly.wind_gusts_10m, i),
-    dir: at(hourly.wind_direction_10m, i),
-    humidity: at(hourly.relative_humidity_2m, i),
-    temp: at(hourly.temperature_2m, i),
-  })).filter(h => h.time);
-}
-
-// Each check returns an alert {key, text} or null. `ready(key)` = that category is off cooldown.
-function checkRain(hours, cfg, ready) {
-  const hit = hours.find(h => h.precip >= cfg.rainThresholdPct);
-  if (!hit || !ready('rain')) return null;
-  return { key: 'rain', text: `Rain watch: ${hit.precip}% chance around ${fmtHour(hit.time)}.` };
-}
-
-// Santa Ana takes priority; the generic wind alert is the fallback — including when Santa Ana is
-// active but still on its own cooldown.
-function checkWind(hours, current, cfg, ready) {
-  const sa = detectSantaAna(current.wind_speed_10m, current.wind_direction_10m, current.relative_humidity_2m, current.wind_gusts_10m);
-  if (sa === 'active' && ready('santaAna')) {
-    return { key: 'santaAna', text: `Santa Ana conditions active: wind ${current.wind_speed_10m}mph (gust ${current.wind_gusts_10m}), humidity ${current.relative_humidity_2m}%.` };
-  }
-  const hit = hours.find(h => Math.max(h.wind, h.gust) >= cfg.windThresholdMph);
-  if (!hit || !ready('wind')) return null;
-  return { key: 'wind', text: `Wind watch: up to ${Math.round(Math.max(hit.wind, hit.gust))}mph around ${fmtHour(hit.time)}.` };
-}
-
-function checkHeat(hours, cfg, ready) {
-  const hit = hours.find(h => h.temp >= cfg.heatThresholdF);
-  if (!hit || !ready('heat')) return null;
-  return { key: 'heat', text: `Heat watch: ${Math.round(hit.temp)}°F around ${fmtHour(hit.time)}.` };
-}
-
-// One alert pass: fetch, check, send, persist cooldowns. Used by main() (scheduled one-shot) and by
+// One alert pass: fetch, check, send, persist cooldowns (imported profile, else shared defaults). Used by main() (scheduled one-shot) and by
 // telegram-bot.js (every 10 min inside the always-on bot).
 async function runAlerts(cfg) {
   // Reload at every tick: an import takes effect in an already-running bot without restarting it.
-  const profile = loadHazardProfile();
-  if (profile) return runHazardAlerts(cfg, profile);
-  const state = loadState();
-  const data = await fetchForecast(cfg.lat, cfg.lon);
-  const hours = nextHours(data.hourly, 6, data.current?.time);
-  const ready = key => shouldFire(state, key, cfg.alertCooldownMinutes);
-
-  const messages = [
-    checkRain(hours, cfg, ready),
-    checkWind(hours, data.current, cfg, ready),
-    checkHeat(hours, cfg, ready),
-  ].filter(Boolean);
-
-  for (const m of messages) {
-    await sendTelegram(cfg.telegramToken, cfg.telegramChatId, `GitWeather: ${m.text}`);
-    state[m.key] = Date.now();
-    console.log(`Sent: ${m.text}`);
-  }
-  if (!messages.length) console.log('No new alerts.');
-  saveState(state);
-  return messages;
+  return runHazardAlerts(cfg, effectiveHazardProfile(cfg));
 }
 
 function requireTelegramConfig(cfg) {
@@ -238,6 +179,6 @@ async function main() {
   await runAlerts(cfg);
 }
 
-module.exports = { loadConfig, requireTelegramConfig, runAlerts, runHazardAlerts, importHazardProfile, loadHazardProfile, sendTelegram, detectSantaAna, nextHours, localHourIso, fmtHour };
+module.exports = { loadConfig, requireTelegramConfig, runAlerts, runHazardAlerts, importHazardProfile, loadHazardProfile, defaultHazardProfile, effectiveHazardProfile, sendTelegram, detectSantaAna, localHourIso };
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

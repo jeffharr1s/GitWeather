@@ -2485,7 +2485,7 @@ function windDir(d){return['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','
 function getAqiLabel(v){if(v<=50)return{l:'Good',c:'#69db7c'};if(v<=100)return{l:'Moderate',c:'#ffd43b'};if(v<=150)return{l:'Unhealthy (sensitive)',c:'#ff922b'};if(v<=200)return{l:'Unhealthy',c:'#ff6b6b'};return{l:'Very unhealthy',c:'#cc5de8'}}
 function owmAqi(idx,comp){if(!comp)return idx*40;const p=comp.pm2_5||0;if(p<=12)return Math.round(p/12*50);if(p<=35.4)return Math.round(50+(p-12)/23.4*50);if(p<=55.4)return Math.round(100+(p-35.4)/20*50);return Math.round(150+(p-55.4)/95*50)}
 // Bump on every change: major.minor.patch (big change / medium change / small fix). See PROJECT.md.
-const APP_VERSION='2.2.0';
+const APP_VERSION='2.3.0';
 // Chart x-axis labels with the weekday, derived from index (hourly[0] is the current hour). Source
 // "time" strings are hour-of-day only, so a multi-day series otherwise reads 7am, 8pm, 9am...
 function hourLabels(n,now=new Date()){
@@ -2637,7 +2637,9 @@ function toggleRadarMonitor(){
   const sec=document.querySelector('.radar-section');
   if(sec&&sec.classList.contains('radar-monitor'))toggleRadarFullscreen(false);else startRadarMonitor();
 }
-// STORM-MATH-START: no page access in this block, so tests/storm-mode.test.js can run it directly.
+// STORM-MATH-START
+// RADAR-MATH-START
+// Shared browser/Node radar math.
 // A frame is {t, dbz} where dbz is STORM_N x STORM_N radar strength (dBZ) centered on the user, north up.
 const STORM_N=240,STORM_HALF_MI=60,STORM_MI_PX=2*STORM_HALF_MI/STORM_N;
 const STORM_RAIN_DBZ=20,STORM_MIN_PX=8,STORM_STALE_MIN=10,STORM_OVER_MI=0.75,STORM_MAX_ETA=90;
@@ -2774,9 +2776,11 @@ function stormSummary(a){
   return`Rain is ${at}. Arriving ${stormEtaText(a)}.`;
 }
 // Forecast hazards are independent of radar availability. Thresholds are personal preferences.
+if(typeof module!=='undefined'&&module.exports)module.exports={STORM_N,STORM_HALF_MI,stormDbz,stormMotion,stormAssess,stormTalk,stormNewTalk,stormSummary};
+// RADAR-MATH-END
 // HAZARD-PROFILE-START
 // Shared source for Node and the dashboard's generated inline hazard block.
-const HAZARD_DEFAULT_THRESHOLDS = Object.freeze({windMph:10,uv:6,heatF:95,coldF:32,aqi:101,rainPct:20});
+const HAZARD_DEFAULT_THRESHOLDS = Object.freeze({windMph:10,uv:6,heatF:95,coldF:32,aqi:101,rainPct:10});
 const HAZARD_DEFAULT_ENABLED = Object.freeze({rain:true,wind:true,uv:true,heat:true,cold:true,aqi:true,official:true});
 const HAZARD_LIMITS = Object.freeze({windMph:[0,200,0.1],uv:[0,30,0.1],heatF:[-100,160,1],coldF:[-100,160,1],aqi:[1,500,1],rainPct:[1,100,1]});
 const HAZARD_RULES = Object.freeze({wind:{field:'wind_speed_10m',threshold:'windMph'},uv:{field:'uv_index',threshold:'uv'},heat:{field:'apparent_temperature',threshold:'heatF'},cold:{field:'apparent_temperature',threshold:'coldF'},aqi:{field:'us_aqi',threshold:'aqi'},rain:{field:'precipitation_probability',threshold:'rainPct'}});
@@ -2914,13 +2918,41 @@ function saveStormThresholds(event){
     stormSettingsStatus('Thresholds saved. Export again to update background monitoring.');
   }catch(e){stormSettingsStatus('Not saved: '+e.message)}
 }
+function currentStormProfile(thresholds=storm?.thresholds||stormThresholds()){
+  return validateHazardProfile({schemaVersion:1,enabled:storm?.prefs||stormPreferences(),thresholds,location:{lat:+userLat,lon:+userLon}});
+}
+function renderStormSync(){
+  const el=document.getElementById('stormSyncStatus');if(!el)return;
+  try{
+    const fingerprint=JSON.stringify(currentStormProfile()),saved=JSON.parse(localStorage.getItem('wk_storm_export')||'null');
+    el.textContent=!saved?'Not exported from this browser. Export and import to configure the PC watcher.':saved.fingerprint===fingerprint?'Current saved settings match the last requested export ('+new Date(saved.at).toLocaleString()+'). PC import is not verified.':'Saved settings or location changed since the last export. Export again and import on the PC.';
+  }catch(e){el.textContent='Export status unavailable. PC import is not verified.'}
+}
+function previewStormHazards(){
+  const el=document.getElementById('stormPreview');if(!el)return;
+  try{
+    const profile=currentStormProfile(readStormThresholdInputs()),now=Date.now(),sample=document.getElementById('stormPreviewSource').value==='sample';
+    const times=Array.from({length:7},(_,i)=>Math.floor(now/3600000)*3600+i*3600);
+    const data=sample?{time:times,wind_speed_10m:Array(7).fill(15),wind_gusts_10m:Array(7).fill(30),uv_index:Array(7).fill(8),apparent_temperature:[100,25,70,70,70,70,70],us_aqi:Array(7).fill(151),precipitation_probability:Array(7).fill(60)}:null;
+    const weather=evaluateHazards(data||(storm?.hazardTs&&now-storm.hazardTs<30*60000?storm.hazardData?.hourly:null),{...profile,enabled:{...profile.enabled,aqi:false}},now,sample);
+    const air=evaluateHazards(data||(storm?.airTs&&now-storm.airTs<30*60000?storm.airData?.hourly:null),{...profile,enabled:{aqi:profile.enabled.aqi}},now);
+    const lines=[sample?'SAMPLE PREVIEW — invented weather, not a forecast.':'CURRENT PREVIEW — entered thresholds, available cached data only.','No messages or speech sent; alert cooldowns unchanged.',...weather.items.map(i=>i.text),...air.items.map(i=>i.text)];
+    const missing=[...weather.missing,...air.missing];if(missing.length)lines.push('Missing or incomplete data: '+missing.join(', ')+'.');
+    if(profile.enabled.official){if(sample)lines.push('Official alerts: no sample warning supplied.');else if(storm?.officialTs&&now-storm.officialTs<30*60000)lines.push(...officialHazards({features:(storm.officialAlerts||[]).map(properties=>({properties}))},now).map(i=>i.text));else lines.push('Official alerts unavailable or stale.')}
+    if(profile.enabled.rain){if(sample)lines.push('Sample rain is forecast probability only; no synthetic radar countdown.');else {const f=storm?.frames?.at(-1);lines.push(f&&now-f.t<=10*60000&&storm.a?'Radar: '+stormSummary(storm.a):'Radar unavailable or stale; no rain countdown preview.')}}
+    if(!weather.items.length&&!air.items.length)lines.push(missing.length?'No complete numeric assessment.':'No enabled numeric thresholds reached.');
+    el.textContent=lines.join('\n');
+  }catch(e){el.textContent='Preview unavailable: '+e.message}
+}
 function exportStormHazards(){
   try{
     const thresholds=storm?.thresholds||stormThresholds();
     if(JSON.stringify(readStormThresholdInputs())!==JSON.stringify(thresholds))throw new Error('Save your threshold changes before exporting.');
-    const profile=validateHazardProfile({schemaVersion:1,enabled:storm?.prefs||stormPreferences(),thresholds,location:{lat:+userLat,lon:+userLon}});
+    const profile=currentStormProfile(thresholds);
     const url=URL.createObjectURL(new Blob([JSON.stringify(profile,null,2)+'\n'],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download='gitweather-hazards.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    try{localStorage.setItem('wk_storm_export',JSON.stringify({fingerprint:JSON.stringify(profile),at:new Date().toISOString()}))}catch(e){log('err','Storm Mode','Could not record last export',e.message)}
+    renderStormSync();
     stormSettingsStatus('Downloaded settings and location only. Import into the PC watcher; re-export after changes.');
   }catch(e){stormSettingsStatus('Export failed: '+e.message)}
 }
@@ -3077,6 +3109,7 @@ function renderStorm(){
     big=[...new Set(s.hazards.map(h=>({wind:'WIND ALERT',uv:'UV ALERT',heat:'HEAT ALERT',cold:'COLD ALERT',aqi:'AIR QUALITY ALERT'}[h.key]||'NWS ALERT')))].join(' · ');
     eta='';sub=s.prefs?.rain?(stale?'Radar unavailable; forecast hazards checked separately.':a?.state==='clear'?'Radar: no rain within 60 miles.':'Rain radar continues separately.'):'Radar rain alerts off';el.dataset.level='amber';
   }
+  renderStormSync();
   set('stormBig',big);set('stormEta',eta);set('stormSub',sub);set('stormHint',s.hint);set('stormSaid',s.said?'Last: '+s.said:'');
 }
 async function stormWake(){
@@ -4911,7 +4944,7 @@ function render(sources,con,aqiData,hist){
       <input type="range" class="radar-slider" id="radarSlider" aria-label="Rain timeline: 2 hours back to 10 hours ahead" min="-120" max="600" value="0" step="10" oninput="scrubRadarSlider(this.value)">
       <span class="radar-time" id="radarTimeLabel">Now</span>
     </div>
-    <div class="radar-map-wrap"><div id="radarMap"></div><div class="radar-time-overlay" id="radarTimeOverlay">Now</div><div class="radar-glance" id="radarGlance"></div><div class="storm-panel" id="stormPanel"><div class="storm-small">⛈ STORM MODE · <span id="stormStatus"></span></div><div id="stormBig"></div><div id="stormEta"></div><div id="stormSub"></div><div class="storm-small" id="stormHint"></div><div id="stormHazards" role="status" style="margin-top:8px">Checking forecast hazards…</div><details><summary>Hazards to monitor</summary><form id="stormThresholdForm" onsubmit="saveStormThresholds(event)"><div class="storm-settings"><label><input type="checkbox" id="stormPref-rain" onchange="setStormHazard('rain',this.checked)"> Radar rain</label><label>Background rain chance ≥% <input id="stormThreshold-rainPct" aria-label="Background rain chance percent" type="number" min="1" max="100" step="1" required></label><label><input type="checkbox" id="stormPref-wind" onchange="setStormHazard('wind',this.checked)"> Wind / gusts</label><label>Above mph <input id="stormThreshold-windMph" aria-label="Wind / gusts threshold" type="number" min="0" max="200" step="0.1" required></label><label><input type="checkbox" id="stormPref-uv" onchange="setStormHazard('uv',this.checked)"> UV</label><label>At least <input id="stormThreshold-uv" aria-label="UV threshold" type="number" min="0" max="30" step="0.1" required></label><label><input type="checkbox" id="stormPref-heat" onchange="setStormHazard('heat',this.checked)"> Feels-like heat</label><label>At least °F <input id="stormThreshold-heatF" aria-label="Feels-like heat threshold" type="number" min="-100" max="160" step="1" required></label><label><input type="checkbox" id="stormPref-cold" onchange="setStormHazard('cold',this.checked)"> Feels-like cold</label><label>At most °F <input id="stormThreshold-coldF" aria-label="Feels-like cold threshold" type="number" min="-100" max="160" step="1" required></label><label><input type="checkbox" id="stormPref-aqi" onchange="setStormHazard('aqi',this.checked)"> Air quality (US AQI)</label><label>At least <input id="stormThreshold-aqi" aria-label="Air quality (US AQI) threshold" type="number" min="1" max="500" step="1" required></label><label><input type="checkbox" id="stormPref-official" onchange="setStormHazard('official',this.checked)"> Official NWS alerts</label></div><div class="storm-btns"><button class="btn btn-sm" type="submit">Save thresholds</button><button class="btn btn-sm" type="button" onclick="exportStormHazards()">Export for background watcher</button></div></form><div class="storm-small" id="stormSettingsStatus" role="status"></div><div class="storm-small">Next 6 hours; hourly models, not observations. AQI: CAMS via Open-Meteo. Keep this tab open. Non-rain monitoring stays on until Exit.</div><details><summary>Run with the dashboard closed</summary><div class="storm-small">Export your settings, then on the PC run:<br><code>node weather-dashboard/watcher/weather-watcher.js --import-hazards "path/to/gitweather-hazards.json"</code><br>Install/update the watcher files and restart the bot once after upgrading. It then checks every 10 minutes using its own Telegram credentials. Re-export and import after changes. Background rain uses the chance threshold above, not radar tracking.</div></details></details><div class="storm-small" id="stormSaid" role="status"></div><div class="storm-btns"><button class="btn btn-sm" id="stormVoiceBtn" onclick="toggleStormVoice()">🔊 Voice on</button><button class="btn btn-sm" onclick="testStormAlert()">Test alert</button><button class="btn btn-sm" onclick="toggleStormMode()">Exit</button></div></div></div>
+    <div class="radar-map-wrap"><div id="radarMap"></div><div class="radar-time-overlay" id="radarTimeOverlay">Now</div><div class="radar-glance" id="radarGlance"></div><div class="storm-panel" id="stormPanel"><div class="storm-small">⛈ STORM MODE · <span id="stormStatus"></span></div><div id="stormBig"></div><div id="stormEta"></div><div id="stormSub"></div><div class="storm-small" id="stormHint"></div><div id="stormHazards" role="status" style="margin-top:8px">Checking forecast hazards…</div><details><summary>Hazards to monitor</summary><form id="stormThresholdForm" onsubmit="saveStormThresholds(event)"><div class="storm-settings"><label><input type="checkbox" id="stormPref-rain" onchange="setStormHazard('rain',this.checked)"> Radar rain</label><label>Background rain chance ≥% <input id="stormThreshold-rainPct" aria-label="Background rain chance percent" type="number" min="1" max="100" step="1" required></label><label><input type="checkbox" id="stormPref-wind" onchange="setStormHazard('wind',this.checked)"> Wind / gusts</label><label>Above mph <input id="stormThreshold-windMph" aria-label="Wind / gusts threshold" type="number" min="0" max="200" step="0.1" required></label><label><input type="checkbox" id="stormPref-uv" onchange="setStormHazard('uv',this.checked)"> UV</label><label>At least <input id="stormThreshold-uv" aria-label="UV threshold" type="number" min="0" max="30" step="0.1" required></label><label><input type="checkbox" id="stormPref-heat" onchange="setStormHazard('heat',this.checked)"> Feels-like heat</label><label>At least °F <input id="stormThreshold-heatF" aria-label="Feels-like heat threshold" type="number" min="-100" max="160" step="1" required></label><label><input type="checkbox" id="stormPref-cold" onchange="setStormHazard('cold',this.checked)"> Feels-like cold</label><label>At most °F <input id="stormThreshold-coldF" aria-label="Feels-like cold threshold" type="number" min="-100" max="160" step="1" required></label><label><input type="checkbox" id="stormPref-aqi" onchange="setStormHazard('aqi',this.checked)"> Air quality (US AQI)</label><label>At least <input id="stormThreshold-aqi" aria-label="Air quality (US AQI) threshold" type="number" min="1" max="500" step="1" required></label><label><input type="checkbox" id="stormPref-official" onchange="setStormHazard('official',this.checked)"> Official NWS alerts</label></div><div class="storm-btns"><button class="btn btn-sm" type="submit">Save thresholds</button><button class="btn btn-sm" type="button" onclick="exportStormHazards()">Export for background watcher</button></div></form><div class="storm-small" id="stormSettingsStatus" role="status"></div><div class="storm-small" id="stormSyncStatus" role="status"></div><div class="storm-btns"><label>Preview <select id="stormPreviewSource" aria-label="Alert preview source"><option value="current">Current cached data</option><option value="sample">Sample hazards (invented)</option></select></label><button type="button" class="btn btn-sm" onclick="previewStormHazards()">Preview alerts (no sends)</button></div><div id="stormPreview" role="status" style="white-space:pre-line;font-size:13px"></div><div class="storm-small">Next 6 hours; hourly models, not observations. AQI: CAMS via Open-Meteo. Keep this tab open. Non-rain monitoring stays on until Exit.</div><details><summary>Run with the dashboard closed</summary><div class="storm-small">Export your settings, then on the PC run:<br><code>node weather-dashboard/watcher/weather-watcher.js --import-hazards "path/to/gitweather-hazards.json"</code><br>Install/update the watcher files and restart the bot once after upgrading. It then checks every 10 minutes using its own Telegram credentials. Re-export and import after changes. Background rain includes NOAA radar distance/arrival checks and the chance threshold above. Radar checks run every 10 minutes; stale or uncertain motion gets no countdown.</div></details></details><div class="storm-small" id="stormSaid" role="status"></div><div class="storm-btns"><button class="btn btn-sm" id="stormVoiceBtn" onclick="toggleStormVoice()">🔊 Voice on</button><button class="btn btn-sm" onclick="testStormAlert()">Test alert</button><button class="btn btn-sm" onclick="toggleStormMode()">Exit</button></div></div></div>
     <div class="radar-legend" id="radarLegend"></div>
   </div>
   <div class="two-col">

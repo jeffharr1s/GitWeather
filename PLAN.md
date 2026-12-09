@@ -1,5 +1,28 @@
 # PLAN.md
 
+## Active: v2.3.0 sync reminder, background radar and safe preview
+
+User approved implementation and normal merge/release continuation. Preserve local credentials, profiles,
+state and the unrelated .playwright-mcp directory.
+
+- done: track last exported profile fingerprint and disclose import is unverified (browser test, 1480px and 375px).
+- done: share radar math, decode NOAA PNG in Node, send distance/arrival with freshness checks (tests/background-radar.test.js).
+- done: no-send preview of current settings and controlled samples, with missing-data disclosure (browser test).
+- done: failure/boundary tests, desktop/phone integration, live-page smoke (0 errors, 0px overflow at 1480 and 375).
+- done: always-on defaults: watcher uses hazard defaults (rain >=10%, wind/gust >10 mph, UV 6, heat 95F, cold 32F, AQI 101, NWS)
+  at the config.json location when no hazards.json is imported; legacy config threshold keys removed; tests rewritten.
+- done: version 2.3.0, CHANGELOG, RELEASE-NOTES, README, PROJECT.
+- in_progress: reviewed PR; exact-artifact trial package (scripts/package.py); merge only with user authorization.
+- todo: after merge, re-run install-task.ps1 so the bot (running since 2026-11-25 on pre-v2.2.0 code) loads the new code.
+- todo (public readiness, after the release): remove HANDOFF.md/ACTION-ITEMS.md from the public tree, add LICENSE, review
+  innerHTML uses for unescaped external data, publish clean-history repo, reconnect Vercel, add main ruleset. See audit
+  in chat 2026-12-09; email/history approach awaiting user confirmation.
+
+Acceptance: settings/location changes invalidate export status; preview never calls notification transports
+or mutates cooldowns; background radar labels uncertain/stale data and never invents ETA; forecast
+alerts continue through radar failure. No real account sends or live task restarts during fixtures.
+Next: open PR, user authorizes merge, then deploy/tag/release verification and restart the bot (install-task.ps1).
+
 ## v2.2.0 editable hazards, air quality and background parity
 
 Requested next: implement all three deferred hazard improvements. Existing v2.1.0 wind work remains in PR #45.

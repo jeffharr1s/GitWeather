@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.3.0 — 2026-12-09
+
+- Background PC watcher now monitors every hazard by default, with no import needed: wind/gusts >10 mph, rain chance ≥10%,
+  UV ≥6, feels-like heat ≥95°F, cold ≤32°F, US AQI ≥101 and official NWS warnings, at the location in config.json.
+  An imported profile still overrides these. The old rainThresholdPct/windThresholdMph/heatThresholdF config keys are
+  no longer used and were removed from config.example.json.
+- Default rain chance threshold lowered from 20% to 10% (dashboard and watcher).
+- Background radar: the watcher reads NOAA MRMS radar every check (Node PNG decoder, shared storm math) and messages
+  Telegram with distance and an estimated arrival when rain is near; stale or single-scan data never produces a countdown.
+- Dashboard: "last exported" reminder that flags settings/location changes since the last export (import on the PC is not verified).
+- Dashboard: "Preview alerts (no sends)" for current cached data or invented sample hazards; it never sends or changes cooldowns.
+- Package the new radar runtime files.
+
+Minor increment from 2.2.0. No credential migration or storage schema changes. Existing hazards.json imports keep working.
+
 ## 2.2.0 — 2026-12-07
 
 - Add validated, persistent numeric thresholds beside Storm Mode switches.
