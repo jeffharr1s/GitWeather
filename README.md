@@ -20,6 +20,14 @@ Details on how it's built, the check commands and deployment are in [PROJECT.md]
   to switch categories on/off and edit their numeric thresholds, then press **Save thresholds**.
   Defaults: wind/gusts **over 10 mph**, UV **≥6**, feels-like heat **≥95°F**, cold **≤32°F**, US AQI **≥101**.
   All categories start enabled. Settings persist in this browser; existing switches are preserved.
+  Rain stays in the main readout, while other hazards appear separately. The map shows the latest
+  radar scan, not a live ground observation. Scans are typically about two minutes apart; rain can
+  be missed, and arrival times are estimates based on radar movement, not exact predictions.
+  Check the tracked location in the panel: a ZIP-code location may be miles from you. Select
+  **Use device location** and allow browser location access to use your device's reported position
+  across the dashboard. Its reported accuracy is shown; the coordinates are saved in the browser
+  and sent to the dashboard's weather and map providers. Re-export the watcher profile afterward
+  if you want background alerts at the new location.
   Radar rain and forecast hazards can alert separately or together. Hourly model timing covers the
   current hour through six hours ahead; it is not measured wind or an exact countdown.
   Missing readings and stale weather/AQI feeds are disclosed; incomplete coverage cannot produce

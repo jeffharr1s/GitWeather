@@ -1,6 +1,28 @@
 # PLAN.md
 
-## Active: v2.3.0 sync reminder, background radar and safe preview
+## Active: Storm Mode rain accuracy
+
+Outcome: make nearby rain and its estimated arrival the primary Storm Mode readout, while
+showing the radar's location, age and limitations. Other hazard alerts remain independent.
+Out of scope: guaranteed ground observations, new paid providers and automatic deployment.
+
+- done: detect small local radar echoes, keep the newest map scan visible and prioritize rain.
+- done: add opt-in device location and disclose sharing, radar gaps and estimated timing.
+- done: validate local echoes, location handling, stale radar, other hazards and desktop/phone layout.
+- in_progress: review and publish the task branch; production merge remains subject to user approval.
+
+Acceptance: a small local echo is not discarded as distant rain; radar does not claim a ground
+observation or exact arrival; users can identify and improve the monitored location; wind and
+other alerts remain available without replacing the rain readout.
+
+Validation from the repository root: 189 Node regression tests passed; `node tests/check-project.cjs`
+passed; `git diff --check` passed; `node tests/storm-hazards.browser.cjs` passed at 1480 and 375 pixels;
+`node tests/dashboard-live.browser.cjs` passed at both widths with no unexpected errors or overflow.
+Live radar loaded, but no ground-truth comparison at the user's location was available. Radar may
+still miss rain or report precipitation that does not reach the ground. Next: review and publish the
+task branch; test against an actual shower before relying on its arrival estimate.
+
+## Previous: v2.3.0 sync reminder, background radar and safe preview
 
 User approved implementation and normal merge/release continuation. Preserve local credentials, profiles,
 state and the unrelated .playwright-mcp directory.
