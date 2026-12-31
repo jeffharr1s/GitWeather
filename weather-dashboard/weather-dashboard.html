@@ -810,6 +810,8 @@ async function changeLocation(lat,lon,cityLabel){
   localStorage.setItem('wk_lat',lat);localStorage.setItem('wk_lon',lon);localStorage.setItem('wk_city',cityLabel);
   localStorage.removeItem(HIST_CACHE_KEY); // historical archive is location-specific — old cache would be wrong here
   document.getElementById('locationDisplay').textContent=cityLabel;
+  if(radarMarker)radarMarker.setLatLng([lat,lon]).setPopupContent(cityLabel);
+  if(radarCircle)radarCircle.setLatLng([lat,lon]);
   closeModal();
   // In-place update, same pattern as everything else — never blank/rebuild the whole page.
   clearErrors();
@@ -823,7 +825,7 @@ async function changeLocation(lat,lon,cityLabel){
     renderTides(); // nearest tide station depends on location, so re-pick it
     renderSkyTonight(); // planet positions & cloud outlook are also location-dependent
     renderBigForces(true); // "You" dot and live points follow the location
-    if(radarMap){radarMap.setView([lat,lon],9,{animate:true});if(radarMarker){radarMarker.setLatLng([lat,lon]).setPopupContent(cityLabel)}if(radarCircle)radarCircle.setLatLng([lat,lon])}
+    if(radarMap){if(storm)radarMap.fitBounds(storm.box.bounds);else radarMap.setView([lat,lon],9,{animate:true})}
     log('ok','Dashboard',`Location changed to ${cityLabel} — updated in place`);
   }else{
     render(cachedSources,cachedCon,cachedAqi,cachedHist); // only if the skeleton somehow isn't built yet
@@ -2662,7 +2664,7 @@ function stormDbz(r,g,b,a){
   for(const[d,pr,pg,pb]of STORM_PALETTE){const e=(r-pr)**2+(g-pg)**2+(b-pb)**2;if(e<bd){bd=e;best=d}}
   return best;
 }
-// Rain pixels with specks (fewer than STORM_MIN_PX touching pixels, about 2 sq mi) removed.
+// Retain small local echoes while filtering isolated specks elsewhere.
 function stormRain(dbz){
   const n=STORM_N,seen=new Uint8Array(n*n),out=[];
   for(let i=0;i<n*n;i++){
@@ -2675,7 +2677,8 @@ function stormRain(dbz){
         if(X>=0&&Y>=0&&X<n&&Y<n&&!seen[j]&&dbz[j]>=STORM_RAIN_DBZ){seen[j]=1;cell.push(j)}
       }
     }
-    if(cell.length>=STORM_MIN_PX)for(const j of cell)out.push({x:(j%n+0.5)*STORM_MI_PX-STORM_HALF_MI,y:STORM_HALF_MI-(Math.floor(j/n)+0.5)*STORM_MI_PX,dbz:dbz[j],j});
+    const local=cell.length>=2&&cell.some(j=>Math.hypot((j%n+0.5)*STORM_MI_PX-STORM_HALF_MI,STORM_HALF_MI-(Math.floor(j/n)+0.5)*STORM_MI_PX)<=STORM_OVER_MI);
+    if(cell.length>=STORM_MIN_PX||local)for(const j of cell)out.push({x:(j%n+0.5)*STORM_MI_PX-STORM_HALF_MI,y:STORM_HALF_MI-(Math.floor(j/n)+0.5)*STORM_MI_PX,dbz:dbz[j],j});
   }
   return out;
 }
@@ -2729,9 +2732,9 @@ function stormAssess(dbz,motion,ageMin=0){
     if(miss<=1.5+0.08*Math.hypot(p.x,p.y)){best=p;bestT=t}
   }
   if(!best)return{state:'miss',...info(near),mph};
-  if(bestT>STORM_MAX_ETA)return{state:'nearby',...info(best),mph}; // showers rarely last that long: no countdown
-  const eta=Math.max(0,bestT-ageMin),slack=Math.max(2,eta*0.25);
-  return{state:'approaching',...info(best),mph,eta,lo:Math.max(0,Math.round(eta-slack)),hi:Math.round(eta+slack)};
+  if(bestT>STORM_MAX_ETA)return{state:'nearby',...info(near),mph}; // showers rarely last that long: no countdown
+  const eta=Math.max(0,bestT-ageMin);
+  return{state:'approaching',...info(best),mph,eta};
 }
 function stormStrength(dbz){return dbz>=50?'very heavy rain':dbz>=40?'heavy rain':dbz>=30?'moderate rain':'light rain'}
 function stormEtaText(a){return a.eta<2?'any minute':`in about ${Math.round(a.eta)} minutes`}
@@ -2751,10 +2754,10 @@ function stormTalk(s,a,now,stale=false){
   s.staleSaid=false;
   if(a.state==='here'){
     s.dryMs=0;s.missRun=0;
-    if(!s.arrived){s.arrived=true;s.passed=false;speak(`It's here. Radar shows ${stormStrength(a.dbz)} over you.`,true)}
+    if(!s.arrived){s.arrived=true;s.passed=false;speak(`Radar detects ${stormStrength(a.dbz)} near your selected location. Ground conditions may differ.`,true)}
   }else if(s.arrived||s.passed){
     s.dryMs+=gap;
-    if(s.arrived&&s.dryMs>=10*60000&&(a.state!=='approaching'||a.dist>5)){s.passed=true;s.arrived=false;s.level=s.pushed=s.near=Infinity;s.far=0;speak('The rain has passed.')}
+    if(s.arrived&&s.dryMs>=10*60000&&(a.state!=='approaching'||a.dist>5)){s.passed=true;s.arrived=false;s.level=s.pushed=s.near=Infinity;s.far=0;speak('Radar no longer detects rain at your selected location.')}
   }
   if(!s.arrived&&a.state==='approaching'){
     // Two readings in a row well beyond the closest so far: a different shower, so every alert starts over.
@@ -2779,10 +2782,10 @@ function stormTalk(s,a,now,stale=false){
 }
 function stormSummary(a){
   const at=a.dist!==undefined?`${stormMiles(a.dist)} away, to the ${stormDirWord(a)}`:'';
-  if(a.state==='clear')return`No rain on radar within ${STORM_HALF_MI} miles.`;
-  if(a.state==='here')return`Still raining. Radar shows ${stormStrength(a.dbz)}.`;
+  if(a.state==='clear')return`No rain detected on radar within ${STORM_HALF_MI} miles. Radar can miss rain at the ground.`;
+  if(a.state==='here')return`Radar detects ${stormStrength(a.dbz)} near your selected location. Ground conditions may differ.`;
   if(a.state==='miss')return`Nearest rain is ${at}. Likely to miss you.`;
-  if(a.state==='nearby')return`Nearest rain is ${at}. ${a.mph===null?'Its direction is not clear yet.':'It is moving slowly.'}`;
+  if(a.state==='nearby')return`Nearest rain is ${at}. Its arrival is not clear yet.`;
   return`Rain is ${at}. Arriving ${stormEtaText(a)}.`;
 }
 // Forecast hazards are independent of radar availability. Thresholds are personal preferences.
@@ -2994,19 +2997,16 @@ async function stormAir(s){
     s.airData=data;s.airTs=Date.now();stormCheckHazards(s);renderStorm();
   }catch(e){if(storm===s&&s.lat===lat&&s.lon===lon){s.airCheck=Date.now()-14*60000;stormCheckHazards(s)}log('err','Storm Mode','Air quality forecast failed',e.message)}
 }
-// One model request supplies hazard forecasts and upper winds for rain-motion fallback.
+// One model request supplies hazard forecasts and a separate rain forecast hint.
 async function stormModel(s){
   if(Date.now()-s.modelTs<15*60000||cooldownReason('Open-Meteo'))return;
   s.modelTs=Date.now();const lat=s.lat,lon=s.lon;
   try{
     recordApiUsage('Open-Meteo',omCost(1,7,1));
-    const r=await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&minutely_15=precipitation&hourly=wind_speed_700hPa,wind_direction_700hPa,wind_speed_10m,wind_gusts_10m,uv_index,apparent_temperature&forecast_minutely_15=24&forecast_hours=7&temperature_unit=fahrenheit&wind_speed_unit=mph&timeformat=unixtime`);
+    const r=await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&minutely_15=precipitation&hourly=wind_speed_10m,wind_gusts_10m,uv_index,apparent_temperature&forecast_minutely_15=24&forecast_hours=7&temperature_unit=fahrenheit&wind_speed_unit=mph&timeformat=unixtime`);
     if(!r.ok)await omFailed(r);
     const d=await r.json();if(!Array.isArray(d.hourly?.time)||!d.hourly.time.length)throw new Error('Missing hourly forecast');
-    const w=d.hourly,v=w.wind_speed_700hPa?.[0],dir=w.wind_direction_700hPa?.[0];
     if(storm!==s||s.lat!==lat||s.lon!==lon)return;
-    const uv=Number.isFinite(v)&&Number.isFinite(dir)?windVector(v,dir):null;
-    s.wind=uv&&{vx:uv.u/60,vy:uv.v/60};
     s.hazardData=d;s.hazardTs=Date.now();stormCheckHazards(s);renderStorm();
     const i=(d.minutely_15?.precipitation||[]).findIndex((p,i)=>Number.isFinite(p)&&p>0&&d.minutely_15.time[i]*1000+15*60000>Date.now());
     s.hint=!d.minutely_15?.precipitation?.length?'Rain forecast unavailable':i<0?'Forecast model: no rain in the next 6 hours':`Forecast model: rain around ${new Date(d.minutely_15.time[i]*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}`;
@@ -3039,14 +3039,17 @@ async function stormTick(){
     while(s.frames.length&&s.frames[s.frames.length-1].t-s.frames[0].t>65*60000)stormDropFrame(s.frames.shift());
   }catch(e){log('err','Storm Mode','Radar update failed',e.message)}
   finally{s.busy=false}
-  if(storm===s&&s.box===box)stormUpdate(s);
+  if(storm===s&&s.box===box){
+    if(s.lat!==userLat||s.lon!==userLon)stormTick();
+    else stormUpdate(s);
+  }
 }
 function stormUpdate(s){
   const now=Date.now(),f=s.frames[s.frames.length-1];
   if(!f){if(now-s.startTs>2*60000)s.prefs.rain&&stormHandle(s,stormTalk(s.talk,null,now,true));renderStorm();return}
   const age=(now-f.t)/60000;
   s.motion=stormMotion(s.frames);
-  s.a=stormAssess(f.dbz,s.motion||s.wind,Math.max(0,age));
+  s.a=stormAssess(f.dbz,s.motion,Math.max(0,age));
   stormDraw(s);renderStorm();
   if(s.prefs.rain)stormHandle(s,stormTalk(s.talk,s.a,now,age>STORM_STALE_MIN));
 }
@@ -3059,7 +3062,7 @@ function stormHandle(s,o){
   if(s.prefs&&!s.prefs.rain&&o.end)return;
   if(o.say){s.said=o.say;stormSay(o.say);renderStorm()}
   if(o.push)stormPush(o.say);
-  if(o.end&&(!s.prefs||!Object.entries(s.prefs).some(([k,v])=>k!=='rain'&&v))){stormSay('Thirty minutes dry. Storm mode is off.');log('ok','Storm Mode','Off after 30 dry minutes');toggleRadarFullscreen(false);setStormBtnText('⛈ Storm Mode (off: 30 min dry)')}
+  if(o.end&&(!s.prefs||!Object.entries(s.prefs).some(([k,v])=>k!=='rain'&&v))){stormSay('No rain detected on radar for thirty minutes. Storm mode is off.');log('ok','Storm Mode','Off after 30 minutes without radar rain');toggleRadarFullscreen(false);setStormBtnText('⛈ Storm Mode (off: no radar rain)')}
 }
 function stormSay(text){
   const s=storm;if(!s||!s.voice)return;
@@ -3078,16 +3081,13 @@ function stormDraw(s){
   const on=a.state==='approaching',cy=+s.lat,cx=+s.lon,to=[cy+a.y/69,cx+a.x/(69.17*Math.cos(cy*Math.PI/180))];
   s.line=L.layerGroup([L.polyline([to,[cy,cx]],{color:on?'#ff5252':'#9fb3c8',weight:4,dashArray:'8 8'}),L.circleMarker(to,{radius:8,color:'#fff',weight:2,fillColor:'#ff5252',fillOpacity:on?0.9:0.2})]).addTo(radarMap);
 }
-// Loops the last hour on the map, holding on the newest scan.
+// Keep the map on the same newest scan used by the rain readout.
 function stormLoop(){
   const s=storm;if(!s||!s.frames.length)return;
-  const end=s.frames.length-1;
-  if(s.hold>0){s.hold--;s.show=end}
-  else{s.show=s.show>=end?0:s.show+1;if(s.show===end)s.hold=8}
-  const f=s.frames[s.show];
+  const f=s.frames[s.frames.length-1];
   if(!s.img)s.img=L.imageOverlay(f.url,s.box.bounds,{opacity:0.75,className:'storm-img'}).addTo(radarMap);
   else if(s.img._url!==f.url)s.img.setUrl(f.url);
-  setRadarTimeLabel(`Radar ${new Date(f.t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}${s.show===end?' · latest':''}`);
+  setRadarTimeLabel(`Radar ${new Date(f.t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})} · latest`);
 }
 function stormDropFrame(f){URL.revokeObjectURL(f.url)}
 function stormDropFrames(s){
@@ -3098,29 +3098,52 @@ function stormDropFrames(s){
 function renderStorm(){
   const s=storm,el=document.getElementById('stormPanel');if(!s||!el)return;
   const now=Date.now(),f=s.frames[s.frames.length-1],age=f?Math.max(0,(now-f.t)/60000):null,a=s.a;
-  const stale=age===null?now-s.startTs>2*60000:age>STORM_STALE_MIN,guess=!s.motion&&s.wind?' (estimated from upper winds)':'';
+  const changing=s.lat!==undefined&&(s.lat!==userLat||s.lon!==userLon);
+  const stale=age===null?now-s.startTs>2*60000:age>STORM_STALE_MIN;
   const dir=a&&a.bearing!==undefined?windDir(a.bearing):'',mi=a&&a.dist!==undefined?(a.dist<10?a.dist.toFixed(1):Math.round(a.dist)):'';
   let level='blue',big='Loading radar…',eta='',sub='';
-  if(stale){level='stale';big='RADAR NOT UPDATING';sub='Countdown stopped. Trying again every minute.'}
-  else if(a&&a.state==='here'){level='here';big="IT'S HERE";sub=stormStrength(a.dbz)+' on radar'}
+  if(changing){level='stale';big='UPDATING RADAR LOCATION';sub='Waiting for radar at the new location.'}
+  else if(stale){level='stale';big='RADAR NOT UPDATING';sub='Countdown stopped. Trying again every minute.'}
+  else if(a&&a.state==='here'){level='here';big='RAIN DETECTED AT LOCATION';sub=stormStrength(a.dbz)+' on radar'}
   else if(a&&a.state==='approaching'){
     level=a.dist<=1?'pulse':a.dist<=5?'red':a.dist<=10?'amber':'blue';
-    big=`${mi} MI AWAY · from the ${dir}`;
-    eta=a.eta<2?'RAIN ANY MINUTE':`RAIN IN ~${Math.round(a.eta)} MIN (${a.lo}–${a.hi})`;
-    sub=`moving ${Math.round(a.mph)} mph${guess} · ${stormStrength(a.dbz)}${a.dist<=5?' · get your umbrella':''}`;
-  }else if(a&&a.state==='clear')big=`NO RAIN WITHIN ${STORM_HALF_MI} MI`;
-  else if(a){big=`${mi} MI TO THE ${dir}`;sub=a.state==='miss'?'likely to miss you'+guess:a.mph===null?'direction not clear yet':'moving slowly, no countdown yet'}
+    big=`APPROACHING RAIN ~${mi} MI · from the ${dir}`;
+    eta=a.eta<2?'RAIN MAY ARRIVE SOON':`ESTIMATED ARRIVAL ~${Math.round(a.eta)} MIN`;
+    sub=`moving ~${Math.round(a.mph)} mph · ${stormStrength(a.dbz)}${a.dist<=5?' · get your umbrella':''}`;
+  }else if(a&&a.state==='clear')big=`NO RAIN DETECTED WITHIN ${STORM_HALF_MI} MI`;
+  else if(a){big=`${mi} MI TO THE ${dir}`;sub=a.state==='miss'?'may miss your location':'arrival not clear yet'}
   const set=(id,t)=>{const e=document.getElementById(id);if(e&&e.textContent!==t)e.textContent=t};
   el.dataset.level=level;
   const left=Math.max(0,Math.round((s.next-now)/1000));
   set('stormStatus',`${age===null?'no radar yet':age<1?'radar under 1 min old':`radar ${Math.round(age)} min old`} · ${s.busy?'checking…':`next check ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`}`);
   if(s.prefs&&!s.prefs.rain){big='HAZARD MONITORING';eta='';sub='Radar rain alerts off';level='blue'}
-  if(s.hazards?.length&&(!s.prefs?.rain||!a||!['here','approaching'].includes(a.state))){
+  if(s.hazards?.length&&!s.prefs?.rain){
     big=[...new Set(s.hazards.map(h=>({wind:'WIND ALERT',uv:'UV ALERT',heat:'HEAT ALERT',cold:'COLD ALERT',aqi:'AIR QUALITY ALERT'}[h.key]||'NWS ALERT')))].join(' · ');
     eta='';sub=s.prefs?.rain?(stale?'Radar unavailable; forecast hazards checked separately.':a?.state==='clear'?'Radar: no rain within 60 miles.':'Rain radar continues separately.'):'Radar rain alerts off';el.dataset.level='amber';
   }
   renderStormSync();
   set('stormBig',big);set('stormEta',eta);set('stormSub',sub);set('stormHint',s.hint);set('stormSaid',s.said?'Last: '+s.said:'');
+  set('stormLocation',`Tracking: ${document.getElementById('locationDisplay')?.textContent||'selected location'}. ZIP locations can be miles away.`);
+}
+function stormUseDeviceLocation(){
+  const s=storm,status=document.getElementById('stormLocationStatus');if(!s||!status)return;
+  if(!navigator.geolocation){status.textContent='Device location unavailable. Use HTTPS and check browser location permissions.';return}
+  status.textContent='Finding device location…';
+  navigator.geolocation.getCurrentPosition(async position=>{
+    if(storm!==s)return;
+    const {latitude,longitude,accuracy}=position.coords;
+    if(!Number.isFinite(latitude)||Math.abs(latitude)>90||!Number.isFinite(longitude)||Math.abs(longitude)>180||!Number.isFinite(accuracy)||accuracy<0){
+      status.textContent='Device returned an invalid location. Try again.';return;
+    }
+    const label=`Device location (accuracy ±${Math.ceil(accuracy)} m)`;
+    status.textContent='Location found. Updating dashboard…';
+    try{
+      const updating=changeLocation(latitude.toFixed(5),longitude.toFixed(5),label);
+      stormTick();
+      await updating;
+      if(storm===s)status.textContent='Device location saved for the dashboard.';
+    }catch(e){status.textContent='Could not update the dashboard location. Check the dashboard errors and try again.';log('err','Storm Mode','Device location update failed',e.message)}
+  },error=>{if(storm===s)status.textContent=error.code===1?'Location permission denied. Allow location access in your browser and try again.':'Device location unavailable or timed out. Try again.'},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
 }
 async function stormWake(){
   const s=storm;if(!s||document.hidden)return;
@@ -4954,7 +4977,11 @@ function render(sources,con,aqiData,hist){
       <input type="range" class="radar-slider" id="radarSlider" aria-label="Rain timeline: 2 hours back to 10 hours ahead" min="-120" max="600" value="0" step="10" oninput="scrubRadarSlider(this.value)">
       <span class="radar-time" id="radarTimeLabel">Now</span>
     </div>
-    <div class="radar-map-wrap"><div id="radarMap"></div><div class="radar-time-overlay" id="radarTimeOverlay">Now</div><div class="radar-glance" id="radarGlance"></div><div class="storm-panel" id="stormPanel"><div class="storm-small">⛈ STORM MODE · <span id="stormStatus"></span></div><div id="stormBig"></div><div id="stormEta"></div><div id="stormSub"></div><div class="storm-small" id="stormHint"></div><div id="stormHazards" role="status" style="margin-top:8px">Checking forecast hazards…</div><details><summary>Hazards to monitor</summary><form id="stormThresholdForm" onsubmit="saveStormThresholds(event)"><div class="storm-settings"><label><input type="checkbox" id="stormPref-rain" onchange="setStormHazard('rain',this.checked)"> Radar rain</label><label>Background rain chance ≥% <input id="stormThreshold-rainPct" aria-label="Background rain chance percent" type="number" min="1" max="100" step="1" required></label><label><input type="checkbox" id="stormPref-wind" onchange="setStormHazard('wind',this.checked)"> Wind / gusts</label><label>Above mph <input id="stormThreshold-windMph" aria-label="Wind / gusts threshold" type="number" min="0" max="200" step="0.1" required></label><label><input type="checkbox" id="stormPref-uv" onchange="setStormHazard('uv',this.checked)"> UV</label><label>At least <input id="stormThreshold-uv" aria-label="UV threshold" type="number" min="0" max="30" step="0.1" required></label><label><input type="checkbox" id="stormPref-heat" onchange="setStormHazard('heat',this.checked)"> Feels-like heat</label><label>At least °F <input id="stormThreshold-heatF" aria-label="Feels-like heat threshold" type="number" min="-100" max="160" step="1" required></label><label><input type="checkbox" id="stormPref-cold" onchange="setStormHazard('cold',this.checked)"> Feels-like cold</label><label>At most °F <input id="stormThreshold-coldF" aria-label="Feels-like cold threshold" type="number" min="-100" max="160" step="1" required></label><label><input type="checkbox" id="stormPref-aqi" onchange="setStormHazard('aqi',this.checked)"> Air quality (US AQI)</label><label>At least <input id="stormThreshold-aqi" aria-label="Air quality (US AQI) threshold" type="number" min="1" max="500" step="1" required></label><label><input type="checkbox" id="stormPref-official" onchange="setStormHazard('official',this.checked)"> Official NWS alerts</label></div><div class="storm-btns"><button class="btn btn-sm" type="submit">Save thresholds</button><button class="btn btn-sm" type="button" onclick="exportStormHazards()">Export for background watcher</button></div></form><div class="storm-small" id="stormSettingsStatus" role="status"></div><div class="storm-small" id="stormSyncStatus" role="status"></div><div class="storm-btns"><label>Preview <select id="stormPreviewSource" aria-label="Alert preview source"><option value="current">Current cached data</option><option value="sample">Sample hazards (invented)</option></select></label><button type="button" class="btn btn-sm" onclick="previewStormHazards()">Preview alerts (no sends)</button></div><div id="stormPreview" role="status" style="white-space:pre-line;font-size:13px"></div><div class="storm-small">Next 6 hours; hourly models, not observations. AQI: CAMS via Open-Meteo. Keep this tab open. Non-rain monitoring stays on until Exit.</div><details><summary>Run with the dashboard closed</summary><div class="storm-small">Export your settings, then on the PC run:<br><code>node weather-dashboard/watcher/weather-watcher.js --import-hazards "path/to/gitweather-hazards.json"</code><br>Install/update the watcher files and restart the bot once after upgrading. It then checks every 10 minutes using its own Telegram credentials. Re-export and import after changes. Background rain includes NOAA radar distance/arrival checks and the chance threshold above. Radar checks run every 10 minutes; stale or uncertain motion gets no countdown.</div></details></details><div class="storm-small" id="stormSaid" role="status"></div><div class="storm-btns"><button class="btn btn-sm" id="stormVoiceBtn" onclick="toggleStormVoice()">🔊 Voice on</button><button class="btn btn-sm" onclick="testStormAlert()">Test alert</button><button class="btn btn-sm" onclick="toggleStormMode()">Exit</button></div></div></div>
+    <div class="radar-map-wrap"><div id="radarMap"></div><div class="radar-time-overlay" id="radarTimeOverlay">Now</div><div class="radar-glance" id="radarGlance"></div><div class="storm-panel" id="stormPanel"><div class="storm-small">⛈ STORM MODE · <span id="stormStatus"></span></div><div id="stormBig"></div><div id="stormEta"></div><div id="stormSub"></div><div class="storm-small" id="stormHint"></div>
+    <div class="storm-small">Radar scans update about every 2 minutes and can miss rain on the ground. Arrival is an estimate, not a guarantee.</div>
+    <div class="storm-small" id="stormLocation"></div><div class="storm-small">Using device location updates the whole dashboard and shares coordinates with weather and map providers.</div>
+    <button class="btn btn-sm" type="button" onclick="stormUseDeviceLocation()">Use device location</button><div class="storm-small" id="stormLocationStatus" role="status"></div>
+    <div id="stormHazards" role="status" style="margin-top:8px">Checking forecast hazards…</div><details><summary>Hazards to monitor</summary><form id="stormThresholdForm" onsubmit="saveStormThresholds(event)"><div class="storm-settings"><label><input type="checkbox" id="stormPref-rain" onchange="setStormHazard('rain',this.checked)"> Radar rain</label><label>Background rain chance ≥% <input id="stormThreshold-rainPct" aria-label="Background rain chance percent" type="number" min="1" max="100" step="1" required></label><label><input type="checkbox" id="stormPref-wind" onchange="setStormHazard('wind',this.checked)"> Wind / gusts</label><label>Above mph <input id="stormThreshold-windMph" aria-label="Wind / gusts threshold" type="number" min="0" max="200" step="0.1" required></label><label><input type="checkbox" id="stormPref-uv" onchange="setStormHazard('uv',this.checked)"> UV</label><label>At least <input id="stormThreshold-uv" aria-label="UV threshold" type="number" min="0" max="30" step="0.1" required></label><label><input type="checkbox" id="stormPref-heat" onchange="setStormHazard('heat',this.checked)"> Feels-like heat</label><label>At least °F <input id="stormThreshold-heatF" aria-label="Feels-like heat threshold" type="number" min="-100" max="160" step="1" required></label><label><input type="checkbox" id="stormPref-cold" onchange="setStormHazard('cold',this.checked)"> Feels-like cold</label><label>At most °F <input id="stormThreshold-coldF" aria-label="Feels-like cold threshold" type="number" min="-100" max="160" step="1" required></label><label><input type="checkbox" id="stormPref-aqi" onchange="setStormHazard('aqi',this.checked)"> Air quality (US AQI)</label><label>At least <input id="stormThreshold-aqi" aria-label="Air quality (US AQI) threshold" type="number" min="1" max="500" step="1" required></label><label><input type="checkbox" id="stormPref-official" onchange="setStormHazard('official',this.checked)"> Official NWS alerts</label></div><div class="storm-btns"><button class="btn btn-sm" type="submit">Save thresholds</button><button class="btn btn-sm" type="button" onclick="exportStormHazards()">Export for background watcher</button></div></form><div class="storm-small" id="stormSettingsStatus" role="status"></div><div class="storm-small" id="stormSyncStatus" role="status"></div><div class="storm-btns"><label>Preview <select id="stormPreviewSource" aria-label="Alert preview source"><option value="current">Current cached data</option><option value="sample">Sample hazards (invented)</option></select></label><button type="button" class="btn btn-sm" onclick="previewStormHazards()">Preview alerts (no sends)</button></div><div id="stormPreview" role="status" style="white-space:pre-line;font-size:13px"></div><div class="storm-small">Next 6 hours; hourly models, not observations. AQI: CAMS via Open-Meteo. Keep this tab open. Non-rain monitoring stays on until Exit.</div><details><summary>Run with the dashboard closed</summary><div class="storm-small">Export your settings, then on the PC run:<br><code>node weather-dashboard/watcher/weather-watcher.js --import-hazards "path/to/gitweather-hazards.json"</code><br>Install/update the watcher files and restart the bot once after upgrading. It then checks every 10 minutes using its own Telegram credentials. Re-export and import after changes. Background rain includes NOAA radar distance/arrival checks and the chance threshold above. Radar checks run every 10 minutes; stale or uncertain motion gets no countdown.</div></details></details><div class="storm-small" id="stormSaid" role="status"></div><div class="storm-btns"><button class="btn btn-sm" id="stormVoiceBtn" onclick="toggleStormVoice()">🔊 Voice on</button><button class="btn btn-sm" onclick="testStormAlert()">Test alert</button><button class="btn btn-sm" onclick="toggleStormMode()">Exit</button></div></div></div>
     <div class="radar-legend" id="radarLegend"></div>
   </div>
   <div class="two-col">

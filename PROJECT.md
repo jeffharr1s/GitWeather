@@ -21,9 +21,12 @@ Telegram alerts. Single user. Priorities: MVP-first, low complexity, free/cheap 
     tiles remain current-only and are labeled accordingly. Optional Rain 48h is unchanged.
   - Storm Mode (v1.13.0; ⛈ buttons at the top and on the radar since v2.0.1): checks NOAA MRMS radar (`opengeo.ncep.noaa.gov` WMS layer
     `conus_bref_qcd`, keyless, about 2 minutes between scans) every 60 s, also in a hidden tab. The 120-mile image is both
-    the map overlay and what distance is measured from (legend colors to dBZ, 20 dBZ and up counts as rain). Movement
-    comes from comparing scans 10 and 20 minutes apart, or 700 hPa wind when that fails (labeled). Arrival beyond
-    90 minutes gets no countdown; radar over 10 minutes old stops it. Announces and pushes per PLAN.md; turns off after
+    the latest map overlay and what distance is measured from (legend colors to dBZ, 20 dBZ and up counts as rain).
+    Small connected echoes at the selected location are retained; isolated specks elsewhere are filtered. Movement
+    comes from comparing scans 10 and 20 minutes apart; no motion means no countdown. Radar can miss ground rain,
+    and timing is an estimate. Optional device location changes the whole dashboard and shares coordinates with
+    weather and map providers; ZIP locations may be miles away. Arrival beyond 90 minutes gets no countdown;
+    radar over 10 minutes old stops it. Announces and pushes per PLAN.md; turns off after
     30 dry minutes once rain has passed only when all non-rain hazard switches are off. One small Open-Meteo call per 15 minutes.
   - "Big forces" card (next to Tides): live Santa Ana gauge (LAX−Tonopah pressure gap + gusts at the passes,
     one multi-point Open-Meteo call), ocean currents + El Niño, solar wind; each tab has a "More" write-up.

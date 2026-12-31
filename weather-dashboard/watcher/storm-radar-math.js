@@ -11,7 +11,7 @@ function stormDbz(r,g,b,a){
   for(const[d,pr,pg,pb]of STORM_PALETTE){const e=(r-pr)**2+(g-pg)**2+(b-pb)**2;if(e<bd){bd=e;best=d}}
   return best;
 }
-// Rain pixels with specks (fewer than STORM_MIN_PX touching pixels, about 2 sq mi) removed.
+// Retain small local echoes while filtering isolated specks elsewhere.
 function stormRain(dbz){
   const n=STORM_N,seen=new Uint8Array(n*n),out=[];
   for(let i=0;i<n*n;i++){
@@ -24,7 +24,8 @@ function stormRain(dbz){
         if(X>=0&&Y>=0&&X<n&&Y<n&&!seen[j]&&dbz[j]>=STORM_RAIN_DBZ){seen[j]=1;cell.push(j)}
       }
     }
-    if(cell.length>=STORM_MIN_PX)for(const j of cell)out.push({x:(j%n+0.5)*STORM_MI_PX-STORM_HALF_MI,y:STORM_HALF_MI-(Math.floor(j/n)+0.5)*STORM_MI_PX,dbz:dbz[j],j});
+    const local=cell.length>=2&&cell.some(j=>Math.hypot((j%n+0.5)*STORM_MI_PX-STORM_HALF_MI,STORM_HALF_MI-(Math.floor(j/n)+0.5)*STORM_MI_PX)<=STORM_OVER_MI);
+    if(cell.length>=STORM_MIN_PX||local)for(const j of cell)out.push({x:(j%n+0.5)*STORM_MI_PX-STORM_HALF_MI,y:STORM_HALF_MI-(Math.floor(j/n)+0.5)*STORM_MI_PX,dbz:dbz[j],j});
   }
   return out;
 }
@@ -78,9 +79,9 @@ function stormAssess(dbz,motion,ageMin=0){
     if(miss<=1.5+0.08*Math.hypot(p.x,p.y)){best=p;bestT=t}
   }
   if(!best)return{state:'miss',...info(near),mph};
-  if(bestT>STORM_MAX_ETA)return{state:'nearby',...info(best),mph}; // showers rarely last that long: no countdown
-  const eta=Math.max(0,bestT-ageMin),slack=Math.max(2,eta*0.25);
-  return{state:'approaching',...info(best),mph,eta,lo:Math.max(0,Math.round(eta-slack)),hi:Math.round(eta+slack)};
+  if(bestT>STORM_MAX_ETA)return{state:'nearby',...info(near),mph}; // showers rarely last that long: no countdown
+  const eta=Math.max(0,bestT-ageMin);
+  return{state:'approaching',...info(best),mph,eta};
 }
 function stormStrength(dbz){return dbz>=50?'very heavy rain':dbz>=40?'heavy rain':dbz>=30?'moderate rain':'light rain'}
 function stormEtaText(a){return a.eta<2?'any minute':`in about ${Math.round(a.eta)} minutes`}
@@ -100,10 +101,10 @@ function stormTalk(s,a,now,stale=false){
   s.staleSaid=false;
   if(a.state==='here'){
     s.dryMs=0;s.missRun=0;
-    if(!s.arrived){s.arrived=true;s.passed=false;speak(`It's here. Radar shows ${stormStrength(a.dbz)} over you.`,true)}
+    if(!s.arrived){s.arrived=true;s.passed=false;speak(`Radar detects ${stormStrength(a.dbz)} near your selected location. Ground conditions may differ.`,true)}
   }else if(s.arrived||s.passed){
     s.dryMs+=gap;
-    if(s.arrived&&s.dryMs>=10*60000&&(a.state!=='approaching'||a.dist>5)){s.passed=true;s.arrived=false;s.level=s.pushed=s.near=Infinity;s.far=0;speak('The rain has passed.')}
+    if(s.arrived&&s.dryMs>=10*60000&&(a.state!=='approaching'||a.dist>5)){s.passed=true;s.arrived=false;s.level=s.pushed=s.near=Infinity;s.far=0;speak('Radar no longer detects rain at your selected location.')}
   }
   if(!s.arrived&&a.state==='approaching'){
     // Two readings in a row well beyond the closest so far: a different shower, so every alert starts over.
@@ -128,10 +129,10 @@ function stormTalk(s,a,now,stale=false){
 }
 function stormSummary(a){
   const at=a.dist!==undefined?`${stormMiles(a.dist)} away, to the ${stormDirWord(a)}`:'';
-  if(a.state==='clear')return`No rain on radar within ${STORM_HALF_MI} miles.`;
-  if(a.state==='here')return`Still raining. Radar shows ${stormStrength(a.dbz)}.`;
+  if(a.state==='clear')return`No rain detected on radar within ${STORM_HALF_MI} miles. Radar can miss rain at the ground.`;
+  if(a.state==='here')return`Radar detects ${stormStrength(a.dbz)} near your selected location. Ground conditions may differ.`;
   if(a.state==='miss')return`Nearest rain is ${at}. Likely to miss you.`;
-  if(a.state==='nearby')return`Nearest rain is ${at}. ${a.mph===null?'Its direction is not clear yet.':'It is moving slowly.'}`;
+  if(a.state==='nearby')return`Nearest rain is ${at}. Its arrival is not clear yet.`;
   return`Rain is ${at}. Arriving ${stormEtaText(a)}.`;
 }
 // Forecast hazards are independent of radar availability. Thresholds are personal preferences.

@@ -24,8 +24,16 @@ async function setup(page){
   await page.goto(`http://127.0.0.1:${server.address().port}`);await setup(page);
   assert.match(await page.locator('#stormHazards').innerText(),/gusts 35 mph now/);
   assert.match(await page.locator('#stormHazards').innerText(),/US AQI 120/);
-  assert.match(await page.locator('#stormBig').innerText(),/WIND ALERT/);
+  assert.match(await page.locator('#stormBig').innerText(),/Loading radar/);
   assert.equal(await page.evaluate(()=>fixturePush.length),4);
+  await page.evaluate(()=>{
+   navigator.geolocation.getCurrentPosition=success=>success({coords:{latitude:33.123456,longitude:-117.123456,accuracy:24}});
+   changeLocation=async(lat,lon,label)=>{window.fixtureLocation={lat,lon,label}};
+   stormTick=()=>{};
+  });
+  await page.getByRole('button',{name:'Use device location'}).click();
+  await page.getByRole('status').filter({hasText:'Device location saved for the dashboard.'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>fixtureLocation),{lat:'33.12346',lon:'-117.12346',label:'Device location (accuracy ±24 m)'});
   await page.locator('#stormPanel > details > summary').click();
   await page.locator('#stormThreshold-windMph').fill('40');
   assert.match(await page.locator('#stormSyncStatus').innerText(),/Not exported from this browser/);
@@ -76,6 +84,17 @@ async function setup(page){
   await page.reload();await setup(page);
   assert.equal(await page.locator('#stormPref-wind').isChecked(),false);
   assert.equal(await page.locator('#stormThreshold-windMph').inputValue(),'40');
+  await page.evaluate(()=>{
+   navigator.geolocation.getCurrentPosition=success=>success({coords:{latitude:33.123456,longitude:-117.123456,accuracy:24}});
+   renderNwsAlerts=()=>{};closeModal=()=>{};clearErrors=()=>{};fetchForecastData=async()=>false;showError=()=>{};
+   radarMarker={setLatLng(value){window.fixtureMarker=value;return this},setPopupContent(){return this}};
+   radarCircle={setLatLng(value){window.fixtureCircle=value}};
+   stormTick=()=>{};
+  });
+  await page.getByRole('button',{name:'Use device location'}).click();
+  await page.getByRole('status').filter({hasText:'Device location saved for the dashboard.'}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>[localStorage.wk_lat,localStorage.wk_lon,fixtureMarker,fixtureCircle]),
+   ['33.12346','-117.12346',['33.12346','-117.12346'],['33.12346','-117.12346']]);
   assert.deepEqual(errors,[]);
   console.log(`PASS ${width}px: combined hazards/AQI, valid/invalid thresholds, switches, reload persistence, browser export → installed watcher, incomplete/stale data, layout, zero page errors`);
   await context.close();

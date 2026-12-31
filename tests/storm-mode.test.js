@@ -42,13 +42,22 @@ test('specks and weak echoes are ignored', () => {
   assert.equal(S.stormAssess(f.dbz, null).state, 'clear');
 });
 
+test('a small connected echo at the selected location is not filtered out', () => {
+  const f = frame(T0, []), center = 120 * N + 120;
+  f.dbz[center] = f.dbz[center - 1] = 30;
+  assert.equal(S.stormAssess(f.dbz, null).state, 'here');
+  f.dbz[center - 1] = -99;
+  assert.equal(S.stormAssess(f.dbz, null).state, 'clear');
+});
+
 test('a shower heading at the user gets direction, speed, distance and arrival', () => {
   const a = assess(movie(-20, 0, 30, 0));
   assert.equal(a.state, 'approaching');
   assert.ok(Math.abs(a.mph - 30) < 4, `mph ${a.mph}`);
   assert.ok(Math.abs(a.dist - 15) < 1.5, `dist ${a.dist}`);
   assert.ok(Math.abs(a.eta - 30) < 5, `eta ${a.eta}`);
-  assert.ok(a.lo < a.eta && a.hi > a.eta);
+  assert.equal(a.lo, undefined);
+  assert.equal(a.hi, undefined);
   assert.ok(Math.abs(a.bearing - 270) < 20, `bearing ${a.bearing}`);
 });
 
@@ -102,7 +111,7 @@ test('each mile is announced once; a jump says only the newest; pushes only at 1
   assert.deepEqual(said, [19, 14, 9.6, 8.8, 5.6, 3.2, 1.9, 0.9]);
   assert.deepEqual(pushed, [9.6, 3.2, 0.9]);
   const o = S.stormTalk(s, here, now += MIN);
-  assert.match(o.say, /It's here/);
+  assert.match(o.say, /Radar detects.*selected location/);
   assert.ok(o.push);
   assert.equal(S.stormTalk(s, here, now += MIN).say, null);
 });
@@ -115,7 +124,7 @@ test('wording: umbrella inside 5 miles, singular mile, compass words', () => {
 
 test('a status is spoken every 15 minutes when nothing else was said', () => {
   const s = S.stormNewTalk();
-  assert.match(S.stormTalk(s, clear, T0).say, /No rain on radar within 60 miles/);
+  assert.match(S.stormTalk(s, clear, T0).say, /No rain detected on radar within 60 miles/);
   assert.equal(S.stormTalk(s, clear, T0 + 14 * MIN).say, null);
   assert.ok(S.stormTalk(s, clear, T0 + 15 * MIN).say);
 });
@@ -136,7 +145,7 @@ test('rain passing is announced after 10 dry minutes and ends after 30', () => {
   S.stormTalk(s, here, T0);
   for (let m = 1; m <= 40 && !endAt; m++) {
     const o = S.stormTalk(s, clear, T0 + m * MIN);
-    if (o.say && /passed/.test(o.say)) passedAt = m;
+    if (o.say && /no longer detects/.test(o.say)) passedAt = m;
     if (o.end) endAt = m;
   }
   assert.equal(passedAt, 10);
@@ -150,7 +159,7 @@ test('a second shower after the first is tracked and pushed again', () => {
   const o = S.stormTalk(s, app(9), T0 + 21 * MIN);
   assert.ok(o.say && o.push);
   assert.equal(o.end, false);
-  assert.match(S.stormTalk(s, here, T0 + 22 * MIN).say, /here/);
+  assert.match(S.stormTalk(s, here, T0 + 22 * MIN).say, /Radar detects/);
 });
 
 test('stale radar is said once, stops the countdown and does not count as dry time', () => {
@@ -160,7 +169,7 @@ test('stale radar is said once, stops the countdown and does not count as dry ti
   for (let m = 2; m <= 40; m++) assert.equal(S.stormTalk(s, app(2), T0 + m * MIN, true).say, null);
   const o = S.stormTalk(s, clear, T0 + 41 * MIN);
   assert.equal(o.end, false);
-  assert.ok(!/passed/.test(o.say || ''));
+  assert.ok(!/no longer detects/.test(o.say || ''));
 });
 
 test('page wiring: button, panel, exit path, slow pulse and reduced motion', () => {
@@ -202,8 +211,8 @@ test('the automatic shutdown stays visible on both buttons', () => {
   const ctx = page();
   vm.runInContext('stormHandle(storm,{say:null,push:false,end:true})', ctx);
   assert.deepEqual(ctx.calls.full, [false]);
-  assert.match(ctx.els.stormBtn.textContent, /off: 30 min dry/);
-  assert.match(ctx.els.stormTopBtn.textContent, /off: 30 min dry/);
+  assert.match(ctx.els.stormBtn.textContent, /off: no radar rain/);
+  assert.match(ctx.els.stormTopBtn.textContent, /off: no radar rain/);
 });
 
 test('a wake lock granted after Storm Mode ended is released', async () => {
@@ -215,6 +224,58 @@ test('a wake lock granted after Storm Mode ended is released', async () => {
   grant({ release() { released = true; } });
   await pending;
   assert.ok(released);
+});
+
+test('rain remains the main readout when forecast hazards are active', () => {
+  const ctx = page();
+  vm.runInContext("storm.prefs={rain:true};storm.hazards=[{key:'wind'}];storm.a={state:'clear'};renderStorm()", ctx);
+  assert.match(ctx.els.stormBig.textContent, /NO RAIN DETECTED/);
+  vm.runInContext("storm.prefs.rain=false;renderStorm()", ctx);
+  assert.match(ctx.els.stormBig.textContent, /WIND ALERT/);
+});
+
+test('changing location hides the old radar distance while the new scan loads', () => {
+  const ctx = page();
+  ctx.userLat = 34; ctx.userLon = -118;
+  ctx.windDir = () => 'W';
+  vm.runInContext("storm.lat=33;storm.lon=-117;storm.prefs={rain:true};storm.a={state:'nearby',dist:4,bearing:270,mph:null};renderStorm()", ctx);
+  assert.match(ctx.els.stormBig.textContent, /UPDATING RADAR LOCATION/);
+  assert.doesNotMatch(ctx.els.stormBig.textContent, /4/);
+});
+
+test('device location is requested only on demand and updates the dashboard', async () => {
+  const ctx = page(), calls = [];
+  ctx.navigator.geolocation = { getCurrentPosition(success, failure, options) {
+    calls.push(options); success({ coords: { latitude: 33.123456, longitude: -117.123456, accuracy: 18.2 } });
+  } };
+  ctx.changeLocation = async (...args) => { calls.push(args); };
+  vm.runInContext('stormTick=()=>{};stormUseDeviceLocation()', ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls[0].enableHighAccuracy, true);
+  assert.deepEqual(calls[1], ['33.12346', '-117.12346', 'Device location (accuracy ±19 m)']);
+  assert.match(ctx.els.stormLocationStatus.textContent, /saved/);
+});
+
+test('Storm Mode displays the latest scan rather than looping older radar', () => {
+  const ctx = page(), displayed = [];
+  ctx.radarMap = {};
+  ctx.setRadarTimeLabel = text => displayed.push(text);
+  ctx.L = { imageOverlay(url) { displayed.push(url); return { addTo() { return { _url: url }; } }; } };
+  vm.runInContext("storm.frames=[{t:Date.now()-600000,url:'old'},{t:Date.now(),url:'latest'}];storm.box={bounds:[]};stormLoop();stormLoop()", ctx);
+  assert.equal(displayed[0], 'latest');
+  assert.match(displayed.at(-1), /latest/);
+  assert.equal(displayed.includes('old'), false);
+});
+
+test('device location denial and late callbacks do not change the dashboard', () => {
+  const ctx = page(); let failure, success;
+  ctx.navigator.geolocation = { getCurrentPosition(ok, bad) { success = ok; failure = bad; } };
+  ctx.changeLocation = () => assert.fail('location must not be changed');
+  vm.runInContext('stormUseDeviceLocation()', ctx);
+  failure({ code: 1 });
+  assert.match(ctx.els.stormLocationStatus.textContent, /permission denied/);
+  vm.runInContext('storm=null', ctx);
+  success({ coords: { latitude: 33, longitude: -117, accuracy: 20 } });
 });
 
 const pushes = dists => {
@@ -232,7 +293,7 @@ test('time asleep or suspended does not count as dry', () => {
   S.stormTalk(s, here, T0);
   const o = S.stormTalk(s, clear, T0 + 40 * MIN);
   assert.equal(o.end, false);
-  assert.ok(!/passed/.test(o.say || ''));
+  assert.ok(!/no longer detects/.test(o.say || ''));
   let end = null;
   for (let m = 41; m <= 80 && !end; m++) if (S.stormTalk(s, clear, T0 + m * MIN).end) end = m;
   assert.equal(end, 70);
