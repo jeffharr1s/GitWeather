@@ -1,6 +1,6 @@
 # PLAN.md
 
-## Active: Storm Mode rain accuracy
+## Active: Storm Mode rain accuracy follow-up
 
 Outcome: make nearby rain and its estimated arrival the primary Storm Mode readout, while
 showing the radar's location, age and limitations. Other hazard alerts remain independent.
@@ -9,7 +9,9 @@ Out of scope: guaranteed ground observations, new paid providers and automatic d
 - done: detect small local radar echoes, keep the newest map scan visible and prioritize rain.
 - done: add opt-in device location and disclose sharing, radar gaps and estimated timing.
 - done: validate local echoes, location handling, stale radar, other hazards and desktop/phone layout.
-- in_progress: review and publish the task branch; production merge remains subject to user approval.
+- done: PR #1 merged as `fac4f154e163090070a42ef0cf865f60fe895a66` and deployed.
+- todo: verify and address the three CodeRabbit review findings on PR #1, with regression tests.
+- todo: compare radar against a real shower at the selected location; check voice and message delivery.
 
 Acceptance: a small local echo is not discarded as distant rain; radar does not claim a ground
 observation or exact arrival; users can identify and improve the monitored location; wind and
@@ -19,8 +21,21 @@ Validation from the repository root: 189 Node regression tests passed; `node tes
 passed; `git diff --check` passed; `node tests/storm-hazards.browser.cjs` passed at 1480 and 375 pixels;
 `node tests/dashboard-live.browser.cjs` passed at both widths with no unexpected errors or overflow.
 Live radar loaded, but no ground-truth comparison at the user's location was available. Radar may
-still miss rain or report precipitation that does not reach the ground. Next: review and publish the
-task branch; test against an actual shower before relying on its arrival estimate.
+still miss rain or report precipitation that does not reach the ground.
+
+On 2026-12-31, production returned HTTP 200 and its dashboard SHA-256 matched the merged main file:
+`34450adebd2d9b6034f61d43f020bb47a4e2b515f367b4f7bb1bcc34334ceb63`. Vercel reported success for
+the merge commit. The user authorized merge and deployment; no new release or tag was created in
+this session. The latest listed GitHub release is v2.3.1, while the deployed dashboard still identifies
+itself as v2.3.0; reconcile version and release records under the project's release policy before
+the next release rather than implying this deployment was a tagged release.
+
+CodeRabbit reported that an older device-location callback can overwrite a newer selection; that an
+old-location hazard request can alert after a location change while radar is busy; and that the
+late-callback test can hide a failure inside a caught exception. These findings are not yet independently
+verified or fixed. Next: read PR #1's inline comments, reproduce each against current main, and fix
+confirmed races and the regression test on a new branch. Preserve the unrelated `.playwright-mcp` directory
+and local watcher credentials and state. No live account sends or watcher restarts were performed.
 
 ## Previous: v2.3.0 sync reminder, background radar and safe preview
 
